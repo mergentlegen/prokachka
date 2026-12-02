@@ -101,7 +101,7 @@ test('the profile below the stats: three newest stars, an invite card, settings 
   assert.match(markup, /Показать все \(4\)/);
   assert.ok(markup.indexOf('★ 5') < markup.indexOf('★ 2'), 'newest first');
   assert.match(markup, /aria-label="Редактировать профиль"/, 'the edit button keeps its full name for screen readers');
-  assert.match(markup, /До уровня «Капитан» — 10 миль/);
+  assert.doesNotMatch(markup, /До уровня|progressbar/, 'miles no longer count down to level 2');
   assert.match(markup, /Пригласить в команду[\s\S]*value="https:\/\/prokachka.kz\/\?invite=abc"[\s\S]*Копировать[\s\S]*Поделиться[\s\S]*QR-код/);
   assert.match(markup, /aria-label="Настройки"[\s\S]*Telegram[\s\S]*Подключён[\s\S]*Отвязать[\s\S]*Телефон[\s\S]*Пароль[\s\S]*Сменить/);
   assert.match(markup, /<button type="button">Выйти из аккаунта<\/button>/);

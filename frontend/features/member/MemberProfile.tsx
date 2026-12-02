@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState, type CSSProperties } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { AuthUser, Store, User } from "@/shared/domain/types";
 import { Avatar } from "@/frontend/shared/Avatar";
 import { ModalSheet } from "@/frontend/shared/ModalSheet";
@@ -14,7 +14,7 @@ import { STAR_AWARD_OPTIONS } from "@/shared/domain/star-awards";
 import { formatDate, milesUnit } from "@/frontend/shared/lib/format";
 import { formatPhone } from "@/shared/domain/phone";
 import { plural } from "@/frontend/shared/lib/plural";
-import { LEVEL_UP_MILES, levelBadges, levelLabel, levelTitle } from "@/shared/domain/levels";
+import { levelBadges, levelLabel } from "@/shared/domain/levels";
 import styles from "./MemberProfile.module.css";
 
 const BADGE_SLOTS = 4;
@@ -98,7 +98,6 @@ export function MemberProfile({ loading, error, onRetry, user, store, rank, poin
   const done = new Set(store.submissions.filter((item) => item.userId === user.id && item.status === "accepted" && item.interactiveCompleted !== false).map((item) => item.taskId)).size;
   const myStars = store.starAwards.filter((award) => award.userId === user.id).sort((a, b) => b.createdAt.localeCompare(a.createdAt));
   const shownStars = allStars ? myStars : myStars.slice(0, STARS_SHOWN);
-  const milesLeft = Math.max(LEVEL_UP_MILES - points, 0);
 
   const title = mode === "edit" ? "Редактировать профиль" : mode === "password" ? "Смена пароля" : "Мой профиль";
   return <><ModalSheet title={title} onClose={close}>
@@ -128,10 +127,6 @@ export function MemberProfile({ loading, error, onRetry, user, store, rank, poin
         <button type="button" className={styles.statDone} onClick={() => guard(onOpenDone)} aria-label={`Выполнено ${done} — открыть выполненные задания`}><i aria-hidden="true">{statIcons.done}</i><strong>{done}</strong><span>выполнено</span></button>
         <button type="button" className={styles.statStars} onClick={() => reveal(starsRef)} aria-label={`${stars} звёзд — за что`}><i aria-hidden="true">{statIcons.stars}</i><strong>{stars}</strong><span>{plural(stars, "звезда", "звезды", "звёзд")}</span></button>
       </div>
-      {level === 1 && milesLeft > 0 && <div className={styles.next}>
-        <span className={styles.bar} role="progressbar" aria-label={`Мили до уровня 2 «${levelTitle(2)}»`} aria-valuemin={0} aria-valuemax={LEVEL_UP_MILES} aria-valuenow={Math.min(points, LEVEL_UP_MILES)}><i style={{ "--part": `${(Math.min(points, LEVEL_UP_MILES) / LEVEL_UP_MILES) * 100}%` } as CSSProperties} /></span>
-        <small>До уровня «{levelTitle(2)}» — {milesLeft} {milesUnit(milesLeft)}</small>
-      </div>}
 
       <section className={styles.card} aria-label="Значки">
         <div className={styles.head}><h3>Значки</h3><span>{badges.length ? `${badges.length} из ${BADGE_SLOTS}` : "скоро"}</span></div>

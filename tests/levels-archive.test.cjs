@@ -88,8 +88,9 @@ test('players see what waits on level 2: program names and numbers only', () => 
 test('the score card of a player names what waits on level 2', () => {
   const { ScoreCard } = loadTs('frontend/features/member/ScoreCard.tsx');
   const card = (props) => renderToStaticMarkup(React.createElement(ScoreCard, { metric: 'points', miles: 40, stars: 0, rank: 2, level: 1, onOpenRanking() {}, ...props }));
-  assert.match(card({ nextLevel: { level: 2, programs: [{ title: 'Капитанский старт', steps: 6 }] } }), /Там ждёт программа «Капитанский старт» · 6 шагов/);
-  assert.doesNotMatch(card(), /Там ждёт/);
+  assert.match(card({ nextLevel: { level: 2, programs: [{ title: 'Капитанский старт', steps: 6 }] } }), /На уровне «Капитан» ждёт программа «Капитанский старт» · 6 шагов/);
+  assert.doesNotMatch(card(), /ждёт/);
+  assert.doesNotMatch(card({ level: 2, nextLevel: { level: 2, programs: [{ title: 'А', steps: 1 }] } }), /ждёт/, 'only a player sees it');
 });
 
 test('the level 2 hint reaches the member store only in a clean shape', () => {

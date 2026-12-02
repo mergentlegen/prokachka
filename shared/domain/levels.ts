@@ -1,8 +1,7 @@
-// Levels: 100 miles move a participant from level 1 to level 2 (Капитан) automatically; level 3 is given by a mentor.
-// Each level has its own tasks; lower levels stay open as a read-only archive.
+// Levels: a mentor moves a participant up by hand (since 2026-12-02 miles no longer move anyone, migration 20261142;
+// the team is still deciding what will open level 2 — a test or a voice message). Each level has its own tasks;
+// lower levels stay open as a read-only archive.
 export const MAX_LEVEL = 3;
-/** Miles on level 1 that move a participant to level 2 (the same number in app_check_member_level). */
-export const LEVEL_UP_MILES = 100;
 export type Level = 1 | 2 | 3;
 export const LEVELS: readonly Level[] = [1, 2, 3];
 
@@ -33,7 +32,7 @@ export function levelUpMessage(level: number) {
 /** Profile badges earned by moving up: «Капитан» for level 2, then level 3. */
 export function levelBadges(level: number) {
   return [
-    ...(level >= 2 ? [{ key: "captain", icon: "⚓", title: "Капитан", note: `за ${LEVEL_UP_MILES} миль на уровне 1` }] : []),
+    ...(level >= 2 ? [{ key: "captain", icon: "⚓", title: "Капитан", note: "за переход на уровень 2" }] : []),
     ...(level >= 3 ? [{ key: "level-3", icon: "★", title: "Уровень 3", note: "за переход на уровень 3" }] : []),
   ];
 }

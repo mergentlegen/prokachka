@@ -27,10 +27,6 @@
 .statStars { --tint: #fff0e0; --ink: #c47a1c; }
 
 /* The way to level 2, the same as on the home page. */
-.next { display: grid; gap: 6px; margin-top: -4px; }
-.next small { color: #5f6f87; font-size: 13px; }
-.bar { display: block; height: 6px; overflow: hidden; border-radius: 99px; background: #edf1f7; }
-.bar i { display: block; width: var(--part); height: 100%; border-radius: inherit; background: linear-gradient(90deg, #3151a3, #5a78c8); }
 
 /* Every block below is the same white card: one border, one radius, one padding, one heading. */
 .card { display: grid; gap: 12px; min-width: 0; padding: 16px; border: 1px solid var(--line); border-radius: 16px; background: #fff; }

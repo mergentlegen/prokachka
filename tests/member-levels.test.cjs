@@ -107,14 +107,13 @@ test('the level switch lists the current level first and earlier levels as archi
   assert.match(html, /архив/);
 });
 
-test('the score card shows miles or stars, the place and the miles left to level 2', () => {
+test('the score card shows miles or stars and the place; miles no longer count down to level 2', () => {
   const { ScoreCard } = loadTs('frontend/features/member/ScoreCard.tsx');
   const card = (props) => renderToStaticMarkup(React.createElement(ScoreCard, { metric: 'points', miles: 90, stars: 3, rank: 3, level: 1, onOpenRanking() {}, ...props }));
   const first = card();
   assert.match(first, /Общий результат/);
   assert.match(first, /<strong>90<\/strong>/);
-  assert.match(first, /До уровня «Капитан» — 10 миль/);
-  assert.match(first, /aria-valuenow="90"/);
+  assert.doesNotMatch(first, /До уровня|progressbar/, 'level 2 is given by a mentor, not by miles');
   assert.match(first, /3 место в рейтинге/);
   assert.match(card({ metric: 'stars' }), /<strong>3<\/strong>.*★ звезды/);
   assert.doesNotMatch(card({ miles: 100 }), /До уровня/, 'nothing left at 100');
@@ -194,12 +193,17 @@ test('the rating API returns team ratings by miles and by stars, the viewer’s 
   assert.equal((await rating({ id: 'm', role: 'admin', teamId: 'team' }, { level: 2, levelUp: 2 })).levelUp, null, 'only participants are congratulated');
 });
 
-test('level 2 comes at 100 miles: the same number on the site and in the database', () => {
+test('no automatic level: miles move nobody up; the site does not promise level 2 for miles', () => {
   const fs = require('node:fs');
-  assert.equal(loadTs('shared/domain/levels.ts').LEVEL_UP_MILES, 100);
-  const sql = fs.readFileSync('supabase/20261113-levels-100-miles.sql', 'utf8');
-  assert.match(sql, /app_level_totals\(p_user, 1::smallint\) t\) < 100/);
-  assert.doesNotMatch(sql.replace(/^--.*$/gm, ''), /\* 20|300/, 'no XP formula left');
+  const levels = loadTs('shared/domain/levels.ts');
+  assert.equal(levels.LEVEL_UP_MILES, undefined);
+  assert.equal(levels.levelBadges(2)[0].note, 'за переход на уровень 2');
+  const sql = fs.readFileSync('supabase/20261142-levels-manual.sql', 'utf8').replace(/^--.*$/gm, '');
+  assert.match(sql, /create or replace function public\.app_check_member_level\(p_user uuid, p_delay interval default '0 seconds'\)/);
+  assert.doesNotMatch(sql, /insert into public\.member_levels|app_level_notify|< 100/, 'the check only reads the level');
+  for (const file of ['frontend/features/member/ScoreCard.tsx', 'frontend/features/member/MemberProfile.tsx', 'frontend/features/landing/Landing.tsx', 'frontend/features/admin/NetworkMemberSettings.tsx'])
+    assert.doesNotMatch(fs.readFileSync(file, 'utf8'), /LEVEL_UP_MILES|До уровня|100 миль открывают|переходит сам/, file);
+  assert.match(fs.readFileSync('frontend/features/admin/NetworkMemberSettings.tsx', 'utf8'), /перевести его можно только этой кнопкой/);
 });
 
 test('Telegram: the participant is congratulated, the mentor learns who moved up', () => {
