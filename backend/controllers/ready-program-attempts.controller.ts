@@ -78,10 +78,12 @@ export async function postReadyProgramAttempt(request: Request, taskId: string) 
     }
     if (action === "final-voyage") {
       // «Финальный рейс уровня 1»: the current step, an option 0–2 or the three short dream lines.
+      // The site sends the step it stands on; at the finish that is 12 (one past the last question), and only «complete» is sent there.
       const payload = body.payload as { answer?: unknown; what?: unknown; price?: unknown; when?: unknown } | undefined;
       const line = (value: unknown) => typeof value === "string" && value.trim().length > 0 && value.length <= FINAL_VOYAGE_DREAM_LIMIT;
+      const lastStep = body.operation === "complete" ? FINAL_VOYAGE_STEPS.length : FINAL_VOYAGE_STEPS.length - 1;
       if (!body.operation || !["start", "answer", "dream", "complete"].includes(body.operation)
-        || (body.step !== undefined && (!Number.isInteger(body.step) || Number(body.step) < 0 || Number(body.step) >= FINAL_VOYAGE_STEPS.length))
+        || (body.step !== undefined && (!Number.isInteger(body.step) || Number(body.step) < 0 || Number(body.step) > lastStep))
         || (payload !== undefined && (!payload || typeof payload !== "object" || Array.isArray(payload)))
         || (body.operation === "answer" && (!Number.isInteger(payload?.answer) || Number(payload?.answer) < 0 || Number(payload?.answer) > 2))
         || (body.operation === "dream" && (!line(payload?.what) || !line(payload?.price) || !line(payload?.when)))
