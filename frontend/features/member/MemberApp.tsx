@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useState } from "react";
 import { TaskCard } from "./TaskCard";
+import { QuizResultContext, QuizResultPopup, type QuizResult } from "./TaskQuiz";
 import { MoreMenu } from "./MoreMenu";
 import { ReviewsPanel } from "@/frontend/features/reviews/ReviewsPanel";
 import { ProgramModules } from "./ProgramModules";
@@ -65,6 +66,10 @@ export function MemberApp() {
   const [feedbackTaskId, setFeedbackTaskId] = useState<string | null>(null);
   const { store, ranking: teamRanking, starRanking, level: dataLevel, levelUp, network: networkUsers, refreshData, dataLoading, dataError } = useMemberData(user, tab);
   const [previousTab, setPreviousTab] = useState<Exclude<MemberTab, "profile">>("home");
+  // The result of a test checked by itself stays on the screen until a button is pressed, even when the refreshed
+  // list no longer shows the card it came from (a program moves on to the next step).
+  const [quizResult, setQuizResult] = useState<{ result: QuizResult; retry: () => void } | null>(null);
+  const showQuizResult = useCallback((result: QuizResult, retry: () => void) => setQuizResult({ result, retry }), []);
   const closeProfile = useCallback(() => setTab(previousTab), [previousTab]);
   function navigate(next: MemberTab) {
     if (next === "profile") {
@@ -334,7 +339,7 @@ export function MemberApp() {
   }} />;
   if (!user) return <AuthScreen onAuthenticated={handleAuthenticated} homeHref="/" />;
 
-  return <><main className={`app-shell member-shell member-tab-${tab === "profile" ? previousTab : tab}`}>
+  return <QuizResultContext.Provider value={showQuizResult}><main className={`app-shell member-shell member-tab-${tab === "profile" ? previousTab : tab}`}>
     <header className="topbar"><a className="brand" href="/" aria-label="На главную"><img className="brand-logo" src="/brand/logo.svg" alt="Прокачка" /></a><div className="topbar-actions">{hasMentorAccess(user) && <a className="mentor-link" href="/admin">Панель наставника</a>}<button className="logout-link" onClick={logout}>Выйти</button><button className="avatar-button" onClick={() => navigate("profile")} aria-label="Открыть профиль"><Avatar name={user.name} src={user.avatarUrl} className="header-avatar" eager /></button></div></header>
 <div className="member-layout"><MemberSidebar tab={tab} onChange={navigate} feedbackUnread={feedbackUnread} /><div className="member-main">
     <section className="welcome-section page-width"><div><h1>Привет, {user.name.split(" ")[0]} <span className="wave">⌁</span></h1></div><ScoreCard metric={ratingType} miles={currentPoints} stars={currentStars} rank={currentRank} level={memberLevel} nextLevel={store.nextLevel} onOpenRanking={() => { setRatingType("points"); navigate("ranking"); }} /></section>
@@ -352,8 +357,10 @@ export function MemberApp() {
     {tab === "profile" && <MemberProfile loading={dataLoading} error={dataError} onRetry={() => void refreshData()} user={user} store={store} rank={currentRank} level={memberLevel} points={currentPoints} stars={store.starAwards.filter((award) => award.userId === user.id).reduce((sum, award) => sum + award.stars, 0)} telegramBusy={telegramBusy} onLinkTelegram={linkTelegram} onRefreshTelegram={checkTelegram} inviteUrl={inviteUrl} inviteBusy={inviteBusy} onCreateInvite={createInviteLink} onCopyInvite={copyInviteLink} onProfileSaved={(updated) => { setUser(mapAuthUserToUser(updated)); setToast("Профиль обновлён."); void refreshData(); }} onNotice={setToast} onOpenDone={openDoneTasks} onOpenRanking={() => navigate("ranking")} onUnlinkTelegram={unlinkMemberTelegram} onClose={closeProfile} onLogout={logout} />}
     {showLogin && <div className="modal-backdrop" onClick={() => setShowLogin(false)}><div className="simple-modal" onClick={(event) => event.stopPropagation()}><button className="modal-close" onClick={() => setShowLogin(false)}>×</button><p className="eyebrow">Нужна идентификация</p><h2>Сначала представься</h2><p>Войди или создай аккаунт, чтобы отправить работу.</p><button className="primary-button full" onClick={() => { setShowLogin(false); window.scrollTo({ top: 0, behavior: "smooth" }); }}>Перейти ко входу</button></div></div>}
     {toast && <Toast message={toast} onClose={() => setToast("")} />}<PullToRefresh onRefresh={refreshAll} /><CelebrationWatcher userId={user.id} submissions={store.submissions} rank={currentRank} />
+    {quizResult && <QuizResultPopup result={quizResult.result} onClose={() => { setQuizResult(null); void refreshData(); }}
+      onRetry={() => { quizResult.retry(); setQuizResult(null); void refreshData(); }} />}
     {showLevelUp && <LevelUpScreen level={showLevelUp} onTeam={() => closeLevelUp(true)} onClose={() => closeLevelUp(false)} />}
-  </main><WelcomeVideoGate user={user} /></>;
+  </main><WelcomeVideoGate user={user} /></QuizResultContext.Provider>;
 }
 
 function EmptyState({ text }: { text: string }) { return <div className="empty-state"><span>◌</span><p>{text}</p></div>; }

@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { createContext, useEffect, useRef, useState } from "react";
 import { loadMemberQuiz, saveQuizDraft, submitTaskQuiz, type MemberQuiz } from "@/frontend/shared/api/task-quiz-client";
 import { firstUnanswered, quizIsTestOnly, type QuizAnswers } from "@/shared/domain/task-quiz";
 import { plural } from "@/frontend/shared/lib/plural";
@@ -36,10 +36,15 @@ export function QuizSentNotice({ score, total, accepted = false, returned = fals
   </div>;
 }
 
-/** The window that pops up right after a test checked by itself: the mentor's text, then «Пройти ещё раз» or «Понятно». */
+/** The member app shows the result window itself (`retry` brings the test back in its card), so it outlives the card. */
+export type ShowQuizResult = (result: QuizResult, retry: () => void) => void;
+export const QuizResultContext = createContext<ShowQuizResult | null>(null);
+
+/** The window that pops up right after a test checked by itself: the mentor's text, then «Пройти ещё раз» or «Понятно».
+ * It closes only by its buttons (or the cross): a tap beside it does not take the text away. */
 export function QuizResultPopup({ result, onClose, onRetry }: { result: QuizResult; onClose: () => void; onRetry: () => void }) {
   const passed = result.accepted === true;
-  return <ModalSheet title={passed ? "Тест пройден" : "Есть ошибки"} onClose={onClose}>
+  return <ModalSheet title={passed ? "Тест пройден" : "Есть ошибки"} onClose={onClose} closeOnBackdrop={false}>
     <div className={`${styles.popup} ${passed ? "" : styles.popupReturned}`}>
       <span className={styles.popupIcon} aria-hidden="true">{passed ? "🎉" : "↩️"}</span>
       <strong>{passed ? "Без ошибок — задание засчитано" : "Задание вернулось на доработку"}</strong>

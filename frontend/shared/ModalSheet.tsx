@@ -16,6 +16,8 @@ type ModalSheetProps = {
   tall?: boolean;
   /** A wide sheet for an editor with a preview beside it. */
   wide?: boolean;
+  /** false: a tap on the dark area beside the sheet does not close it (only its buttons, the cross or Escape). */
+  closeOnBackdrop?: boolean;
 };
 
 /** The root of the app the sheet belongs to: its styles still apply, but no card around the opener can move the sheet. */
@@ -36,7 +38,7 @@ export function ModalSheet(props: ModalSheetProps) {
   return root ? createPortal(<Sheet {...props} />, root) : <span ref={anchor} hidden />;
 }
 
-function Sheet({ title, children, onClose, variant = "default", footer, tall = false, wide = false }: ModalSheetProps) {
+function Sheet({ title, children, onClose, variant = "default", footer, tall = false, wide = false, closeOnBackdrop = true }: ModalSheetProps) {
   const panel = useRef<HTMLElement>(null);
   const body = useRef<HTMLDivElement>(null);
   const closeButton = useRef<HTMLButtonElement>(null);
@@ -50,7 +52,7 @@ function Sheet({ title, children, onClose, variant = "default", footer, tall = f
     closeButton.current?.focus({ preventScroll: true });
     return () => { document.body.style.overflow = overflow; if (previousFocus?.isConnected) previousFocus.focus({ preventScroll: true }); };
   }, []);
-  return <div className={`${styles.backdrop} ${immersive ? styles.immersiveBackdrop : ""}`} onClick={(event) => { if (event.target === event.currentTarget) onClose(); }}>
+  return <div className={`${styles.backdrop} ${immersive ? styles.immersiveBackdrop : ""}`} onClick={(event) => { if (closeOnBackdrop && event.target === event.currentTarget) onClose(); }}>
     <section ref={panel} className={`${styles.panel} ${immersive ? styles.immersivePanel : ""} ${tall ? styles.tallPanel : ""} ${wide ? styles.widePanel : ""}`} role="dialog" aria-modal="true" aria-labelledby={titleId} onKeyDown={(event) => {
       if (event.key === "Escape") { event.preventDefault(); onClose(); }
       if (event.key !== "Tab") return;

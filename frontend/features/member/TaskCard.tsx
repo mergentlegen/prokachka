@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, type CSSProperties } from "react";
+import { useContext, useState, type CSSProperties } from "react";
 import type { Submission, Task } from "@/shared/domain/types";
 import { externalHref, formatDateTime, formatMiles } from "@/frontend/shared/lib/format";
 import { PinBadge } from "@/frontend/shared/PublicationPin";
@@ -38,7 +38,7 @@ import { KOMPANIYA_TRAINER } from "@/shared/domain/kompaniya";
 import { KAVERZNYE_TRAINER } from "@/shared/domain/kaverznye";
 import { deadlineInfo } from "./member-progress";
 import { ProtectedVideo } from "@/frontend/shared/ProtectedVideo";
-import { QuizPreview, QuizResultPopup, QuizSentNotice, TaskQuiz, VoicePendingNotice, type QuizResult } from "./TaskQuiz";
+import { QuizPreview, QuizResultContext, QuizResultPopup, QuizSentNotice, TaskQuiz, VoicePendingNotice, type QuizResult } from "./TaskQuiz";
 import { CaptainCruiseMaterial, FirstYearMaterial, FreeMembershipMaterial, MarketingDirectorMaterial, MaterialButton, SafetyWatchMaterial } from "./GameMaterial";
 import { QuizReview } from "./QuizReview";
 import { formatVideoTime } from "@/shared/domain/task-video";
@@ -68,6 +68,7 @@ export function TaskCard({ task, submission, onSubmit, onFeedback, onInteractive
   // The mentor's text after a test checked by itself pops up over the task; the list refreshes once it is closed,
   // so a program step that opens the next one does not take the window away before it is read.
   const [quizPopup, setQuizPopup] = useState<QuizResult | null>(null);
+  const showQuizResult = useContext(QuizResultContext);
   // A voice task with a test: the answers are saved, the voice message is still to come in Telegram.
   const [voicePending, setVoicePending] = useState<{ url: string; expiresAt: string } | null>(null);
   const surveyInProgress = isSurvey && submission?.interactiveCompleted === false;
@@ -102,7 +103,10 @@ export function TaskCard({ task, submission, onSubmit, onFeedback, onInteractive
   }
   function quizSubmitted(result: QuizResult) {
     setQuizSent(result);
-    if (result.message) setQuizPopup(result);
+    // In the member app the window belongs to the page, not to this card: a live refresh that moves the card away
+    // (the next program step, the «Нужно сделать» filter) must not close it before it is read.
+    if ((result.accepted || result.returned) && showQuizResult) showQuizResult(result, () => setQuizSent(null));
+    else if (result.message) setQuizPopup(result);
     else onInteractiveProgress?.();
   }
   function closeQuizPopup() {

@@ -134,9 +134,8 @@ test('the participant sees the mentor’s text in the notice; a returned test of
   assert.match(accepted, /Молодец/);
 });
 
-function openQuizCard(props = {}) {
+function openQuizCard(props = {}, real = loadTs('frontend/features/member/TaskQuiz.tsx')) {
   const harness = hookHarness();
-  const real = loadTs('frontend/features/member/TaskQuiz.tsx');
   const progress = [];
   const { TaskCard } = loadTs('frontend/features/member/TaskCard.tsx', { react: { ...React, ...harness.react },
     './TaskQuiz': { ...real, TaskQuiz: function TaskQuizStub() { return React.createElement('div', null, 'ВОПРОСЫ'); } } });
@@ -147,6 +146,7 @@ function openQuizCard(props = {}) {
   const find = (name) => nodes(harness.render(), (node) => node.type?.name === name)[0];
   return { harness, progress, find, html: () => renderToStaticMarkup(harness.render()) };
 }
+openQuizCard.withQuiz = (quiz) => openQuizCard({}, quiz);
 
 test('a returned test: the window shows the text, the list refreshes once it is closed, «Пройти тест ещё раз» opens the questions', () => {
   const card = openQuizCard();
@@ -182,4 +182,32 @@ test('the window sits beside the task window, and mentors see automatic returns'
   assert.match(card, /<\/ModalSheet>\}\s*\{\/\*[^*]*\*\/\}\s*\{quizPopup && <QuizResultPopup/);
   for (const file of ['frontend/features/admin/AdminHistoryView.tsx', 'frontend/features/admin/TaskResultsSheet.tsx'])
     assert.match(fs.readFileSync(file, 'utf8'), /=== "revision"\) && \w+\.submission\?\.autoAccepted/, file);
+});
+
+test('in the member app the result window belongs to the page: the card moving away does not close it', () => {
+  const shown = [];
+  const real = loadTs('frontend/features/member/TaskQuiz.tsx');
+  // The test hooks read a context's default value: this one stands for the page's provider.
+  const page = { defaultValue: (result, retry) => shown.push({ result, retry }) };
+  const card = openQuizCard.withQuiz({ ...real, QuizResultContext: page });
+  card.find('TaskQuizStub').props.onSubmitted({ score: 1, total: 2, accepted: false, returned: true, points: 0, message: 'Пересмотри видео' });
+  assert.equal(shown.length, 1, 'the page shows the window');
+  assert.equal(card.find('QuizResultPopup'), undefined, 'not the card, which a refresh can take away');
+  shown[0].retry();
+  assert.match(card.html(), /ВОПРОСЫ/, '«Пройти тест ещё раз» brings the questions back in the card');
+  const plain = openQuizCard.withQuiz({ ...real, QuizResultContext: page });
+  plain.find('TaskQuizStub').props.onSubmitted({ score: 2, total: 2, accepted: true, returned: false, points: 10, message: '' });
+  assert.equal(shown.length, 2, 'a passed test without a text also gets the window with «Понятно»');
+  const toMentor = openQuizCard.withQuiz({ ...real, QuizResultContext: page });
+  toMentor.find('TaskQuizStub').props.onSubmitted({ score: 1, total: 2, accepted: false, returned: false, points: 0, message: '' });
+  assert.equal(shown.length, 2, 'answers sent to the mentor: only the notice, as before');
+
+  const app = fs.readFileSync('frontend/features/member/MemberApp.tsx', 'utf8');
+  assert.match(app, /<QuizResultContext\.Provider value=\{showQuizResult\}><main /);
+  assert.match(app, /\{quizResult && <QuizResultPopup result=\{quizResult\.result\}[\s\S]*?<\/main>/, 'inside the member shell, so it is styled and above the page');
+  const html = renderToStaticMarkup(React.createElement(real.QuizResultPopup, { result: { score: 2, total: 2, accepted: true, points: 10, message: 'Молодец' }, onClose() {}, onRetry() {} }));
+  assert.match(html, /Молодец/);
+  assert.match(html, /Понятно/);
+  assert.match(fs.readFileSync('frontend/features/member/TaskQuiz.tsx', 'utf8'), /onClose=\{onClose\} closeOnBackdrop=\{false\}>/, 'a tap beside the window does not close it');
+  assert.match(fs.readFileSync('frontend/shared/ModalSheet.tsx', 'utf8'), /if \(closeOnBackdrop && event\.target === event\.currentTarget\) onClose\(\);/);
 });
