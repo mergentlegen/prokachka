@@ -5,7 +5,6 @@ import { isUuid } from "@/backend/http/security";
 import { createTeamInvitation, getNetworkForViewer, setMemberLevel, updateNetworkUser } from "@/backend/services/network.service";
 import { parseLevel } from "@/shared/domain/levels";
 import { scheduleTelegramDelivery } from "@/backend/services/telegram-notifications.service";
-import { auditUser, recordAudit } from "@/backend/services/audit-log.service";
 
 
 export async function listNetwork(request: Request) {
@@ -39,7 +38,7 @@ export async function patchNetworkUser(request: Request, id: string) {
     for (const key of ["canReview", "canPublishTasks"]) {
       if (body[key] !== undefined && typeof body[key] !== "boolean") return failure("Некорректное значение разрешения.", 400);
     }
-    const before = await auditUser(id);
+    // The database writes «user.network» to the journal together with the change.
     const result = await updateNetworkUser(user, id, {
       parentUserId: body.parentUserId === "" ? null : body.parentUserId,
       canReview: body.canReview,
@@ -50,14 +49,6 @@ export async function patchNetworkUser(request: Request, id: string) {
     if ("validationError" in result) return failure(result.validationError || "Некорректные данные.", 400);
     if ("error" in result) return failure("Не удалось сохранить структуру сети.");
     scheduleTelegramDelivery();
-    if (before) {
-      const details: Record<string, unknown> = {};
-      if (typeof body.canReview === "boolean" && body.canReview !== before.canReview) details.canReview = body.canReview;
-      if (typeof body.canPublishTasks === "boolean" && body.canPublishTasks !== before.canPublishTasks) details.canPublishTasks = body.canPublishTasks;
-      const nextParent = body.parentUserId === undefined ? before.parentUserId : body.parentUserId || null;
-      if (nextParent !== before.parentUserId) details.parent = [before.parentUserId ? (await auditUser(before.parentUserId))?.name || null : null, nextParent ? (await auditUser(String(nextParent)))?.name || null : null];
-      if (Object.keys(details).length) await recordAudit(user, { action: "user.network", targetId: id, targetLabel: before.name, teamId: user.teamId, details });
-    }
     return ok({ user: result.data });
   } catch (error) {
     return requestBodyFailure(error) || failure("Некорректные данные.", 400);
@@ -72,14 +63,13 @@ export async function patchMemberLevel(request: Request, id: string) {
     const body = await readLimitedJson(request);
     const level = parseLevel(body.level);
     if (!level) return failure("Уровень может быть от 1 до 3.", 400);
-    const before = await auditUser(id);
+    // The database writes «user.level» to the journal together with the change.
     const result = await setMemberLevel(user, id, level);
     if ("unavailable" in result) return failure("База данных не настроена.", 503);
     if ("forbidden" in result) return failure("Пользователь не входит в вашу команду.", 403);
     if ("validationError" in result) return failure(result.validationError || "Некорректный уровень.", 400);
     if ("error" in result) return failure("Не удалось изменить уровень.");
     scheduleTelegramDelivery();
-    await recordAudit(user, { action: "user.level", targetId: id, targetLabel: before?.name || "", teamId: user.teamId, details: { level: result.data } });
     return ok({ level: result.data });
   } catch (error) {
     return requestBodyFailure(error) || failure("Некорректные данные.", 400);

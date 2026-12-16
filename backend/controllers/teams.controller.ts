@@ -4,7 +4,7 @@ import { failure, ok } from "@/backend/http/api-response";
 import { isUuid } from "@/backend/http/security";
 import { createTeam, deleteTeam, findTeams, removeTeam, updateTeam } from "@/backend/services/teams.service";
 import { getCurrentUser } from "@/backend/http/current-user";
-import { auditRecord, recordAudit } from "@/backend/services/audit-log.service";
+import { recordAudit } from "@/backend/services/audit-log.service";
 import { getSupabaseAdmin } from "@/backend/infrastructure/supabase/admin-client";
 
 async function teamState(id: string) {
@@ -75,10 +75,10 @@ export async function permanentlyDeleteTeamController(request: Request, id: stri
   const user = await getCurrentUser(request);
   if (!isUuid(id)) return failure("Некорректная команда.", 400);
   if (!hasRole(user, ["ceo"])) return failure("Недостаточно прав.", user ? 403 : 401);
-  const before = await auditRecord("teams", id);
-  const result = await deleteTeam(id);
+  if (!user) return failure("Недостаточно прав.", 401);
+  // The database writes «team.delete» to the journal in the same transaction as the deletion.
+  const result = await deleteTeam(user, id);
   if ("unavailable" in result) return failure("База данных не настроена.", 503);
   if (result.error) return failure("Не удалось удалить команду.");
-  if (user) await recordAudit(user, { action: "team.delete", targetId: id, targetLabel: before?.label });
   return ok({});
 }

@@ -1,5 +1,9 @@
 import { readPages } from "@/backend/infrastructure/supabase/read-pages";
 import { getSupabaseAdmin } from "@/backend/infrastructure/supabase/admin-client";
+import { auditActor } from "@/backend/services/audit-log.service";
+import type { AuthUser } from "@/shared/domain/types";
+
+type AuditActorInput = Pick<AuthUser, "id" | "name" | "role">;
 
 export async function findUsers(options: { teamId?: string; userId?: string; includeLogin?: boolean } = {}) {
   const supabase = getSupabaseAdmin();
@@ -29,30 +33,21 @@ export async function saveUser(name: string, telegramId: string) {
   const result = await supabase.from("users").upsert({ name, telegram_id: telegramId, role: "member" }, { onConflict: "telegram_id" }).select("id,name,avatar_path,login,role,team_id,team_joined_at,parent_user_id,can_review,can_publish_tasks,can_invite_members,created_at").single();
   return result.error ? { error: result.error } : { data: result.data };
 }
-export async function updateUserAccess(id: string, input: { role?: "admin" | "member"; teamId?: string | null; canReview?: boolean; canPublishTasks?: boolean; canInviteMembers?: boolean }) {
+/**
+ * The CEO's «role and team» for a person. The database changes the account and writes «user.access» to the journal in
+ * one transaction (app_update_user_access_audited). `teamId` undefined keeps the team, null or "" takes the person out.
+ */
+export async function updateUserAccess(actor: AuditActorInput, id: string, input: { role: "admin" | "member"; teamId?: string | null }) {
   const supabase = getSupabaseAdmin();
   if (!supabase) return { unavailable: true as const };
-  const patch: Record<string, unknown> = {};
-  if (input.role === "admin" || input.role === "member") patch.role = input.role;
-  if (input.teamId !== undefined) {
-    const current = await supabase.from("users").select("team_id,team_joined_at").eq("id", id).single();
-    if (current.error || !current.data) return { error: current.error || new Error("User not found") };
-    patch.team_id = input.teamId || null;
-    patch.team_joined_at = input.teamId ? (current.data.team_id === input.teamId && current.data.team_joined_at ? current.data.team_joined_at : new Date().toISOString()) : null;
-    if (current.data.team_id !== input.teamId) patch.parent_user_id = null;
-  }
-  if (input.role === "admin") {
-    patch.can_review = false;
-    patch.can_publish_tasks = false;
-    patch.can_invite_members = false;
-    patch.parent_user_id = null;
-  } else {
-    if (input.canReview !== undefined) patch.can_review = input.canReview;
-    if (input.canPublishTasks !== undefined) patch.can_publish_tasks = input.canPublishTasks;
-    if (input.canInviteMembers !== undefined) patch.can_invite_members = input.canInviteMembers;
-  }
-  const result = await supabase.from("users").update(patch).eq("id", id).select("id,name,avatar_path,login,role,team_id,team_joined_at,parent_user_id,can_review,can_publish_tasks,can_invite_members,created_at").single();
-  return result.error ? { error: result.error } : { data: result.data };
+  const result = await supabase.rpc("app_update_user_access_audited", {
+    p_actor: auditActor(actor), p_target: id, p_role: input.role, p_team_given: input.teamId !== undefined, p_team: input.teamId || null,
+  });
+  if (result.error) return { error: result.error };
+  const outcome = result.data as { data?: Record<string, unknown>; notFound?: boolean; validationError?: string };
+  if (outcome.notFound) return { notFound: true as const };
+  if (outcome.validationError) return { validationError: outcome.validationError };
+  return { data: outcome.data as Record<string, unknown> };
 }
 
 type DeletionImpact = { children: number; tasks: number; programs: number; announcements: number; otherSubmissions: number };
@@ -65,10 +60,11 @@ export async function previewUserDeletion(id: string) {
   return result.error ? { error: result.error } : { data: result.data as DeletionResult };
 }
 
-export async function deleteUser(id: string) {
+/** Deletes the account and writes «user.delete» to the journal in one transaction (app_delete_user_audited). */
+export async function deleteUser(actor: AuditActorInput, id: string) {
   const supabase = getSupabaseAdmin();
   if (!supabase) return { unavailable: true as const };
-  const result = await supabase.rpc("app_delete_user", { p_target: id, p_preview: false });
+  const result = await supabase.rpc("app_delete_user_audited", { p_actor: auditActor(actor), p_target: id });
   if (result.error) return { error: result.error };
   const data = result.data as DeletionResult;
   if (!data.deleted || !data.authUserId) return { data: { ...data, cleanupPending: false } };

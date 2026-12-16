@@ -50,7 +50,7 @@ test('application deletion commits first and keeps failed Auth removal queued', 
   const calls = [];
   const db = {
     rpc: async (name, params) => {
-      calls.push(['rpc', name, params.p_preview]);
+      calls.push(['rpc', name, params.p_target, params.p_actor]);
       return { data: { deleted: true, authUserId: authId }, error: null };
     },
     auth: { admin: { deleteUser: async (id) => {
@@ -62,9 +62,10 @@ test('application deletion commits first and keeps failed Auth removal queued', 
     '@/backend/infrastructure/supabase/admin-client': { getSupabaseAdmin: () => db },
     '@/backend/infrastructure/supabase/read-pages': { readPages: () => undefined },
   });
-  const result = await deleteUser('target-id');
+  const result = await deleteUser({ id: 'ceo', name: 'Админ', role: 'ceo' }, 'target-id');
   assert.equal(result.data.cleanupPending, true);
-  assert.deepEqual(calls, [['rpc', 'app_delete_user', false], ['auth', authId]]);
+  // One database call deletes the account and writes «user.delete» to the journal; the CEO login has no account id.
+  assert.deepEqual(calls, [['rpc', 'app_delete_user_audited', 'target-id', { id: null, name: 'CEO', role: 'ceo' }], ['auth', authId]]);
 });
 
 test('successful Auth deletion clears its durable cleanup job', async () => {
@@ -84,6 +85,6 @@ test('successful Auth deletion clears its durable cleanup job', async () => {
     '@/backend/infrastructure/supabase/admin-client': { getSupabaseAdmin: () => db },
     '@/backend/infrastructure/supabase/read-pages': { readPages: () => undefined },
   });
-  assert.equal((await deleteUser('target-id')).data.cleanupPending, false);
+  assert.equal((await deleteUser({ id: 'ceo', name: 'Админ', role: 'ceo' }, 'target-id')).data.cleanupPending, false);
   assert.deepEqual(calls, [['auth_user_id', authId]]);
 });

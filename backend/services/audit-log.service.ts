@@ -20,14 +20,19 @@ export type AuditLogItem = {
 
 type Actor = Pick<AuthUser, "id" | "name" | "role">;
 
+/** Who acted, as the database functions that write the journal together with the action expect it (app_audit_write). */
+export function auditActor(actor: Actor) {
+  return { id: isUuid(actor.id) ? actor.id : null, name: actor.role === "ceo" && !isUuid(actor.id) ? "CEO" : actor.name, role: actor.role };
+}
+
 /** Writes one journal line. The journal records actions, it never blocks them: a failure is only logged. */
 export async function recordAudit(actor: Actor, entry: AuditEntry) {
   try {
     const supabase = getSupabaseAdmin();
     if (!supabase) return;
+    const who = auditActor(actor);
     const result = await supabase.rpc("app_record_audit", {
-      p_actor_id: isUuid(actor.id) ? actor.id : null, p_actor_name: actor.role === "ceo" && !isUuid(actor.id) ? "CEO" : actor.name,
-      p_actor_role: actor.role, p_action: entry.action, p_target_id: entry.targetId || null, p_target_label: entry.targetLabel || null,
+      p_actor_id: who.id, p_actor_name: who.name, p_actor_role: who.role, p_action: entry.action, p_target_id: entry.targetId || null, p_target_label: entry.targetLabel || null,
       p_team_id: entry.teamId && isUuid(entry.teamId) ? entry.teamId : null, p_details: entry.details || {},
     });
     if (result.error) console.warn("Audit entry was not saved", { action: entry.action, code: result.error.code });

@@ -3,6 +3,7 @@ import { getSupabaseAdmin } from "@/backend/infrastructure/supabase/admin-client
 import type { AuthUser, NetworkStats } from "@/shared/domain/types";
 import { withAvatarUrls } from "@/backend/services/avatar-urls.service";
 import { readPages } from "@/backend/infrastructure/supabase/read-pages";
+import { auditActor } from "@/backend/services/audit-log.service";
 
 export type NetworkUserRow = {
   id: string;
@@ -139,11 +140,12 @@ async function findNetworkStats(teamId: string, mentorView: boolean) {
   return stats;
 }
 
-// «Перевести на уровень» / «Вернуть на уровень»: the database checks that the actor is an admin of the participant's team.
+// «Перевести на уровень» / «Вернуть на уровень»: the database checks that the actor is an admin of the participant's team
+// and writes the journal line in the same transaction.
 export async function setMemberLevel(actor: AuthUser, targetId: string, level: number) {
   const supabase = getSupabaseAdmin();
   if (!supabase) return { unavailable: true as const };
-  const result = await supabase.rpc("app_set_member_level", { p_actor: actor.id, p_user: targetId, p_level: level });
+  const result = await supabase.rpc("app_set_member_level_audited", { p_actor: auditActor(actor), p_user: targetId, p_level: level });
   if (result.error) return { error: result.error };
   const outcome = result.data as { level?: number; forbidden?: boolean; validationError?: string };
   if (outcome.forbidden) return { forbidden: true as const };
@@ -171,7 +173,8 @@ export async function updateNetworkUser(actor: AuthUser, targetId: string, input
   if (input.canReview !== undefined) patch.can_review = input.canReview;
   if (input.canPublishTasks !== undefined) patch.can_publish_tasks = input.canPublishTasks;
   if (!Object.keys(patch).length) return { validationError: "Нет изменений для сохранения." };
-  const saved = await supabase.rpc("app_update_network_user", { p_actor: actor.id, p_target: targetId, p_patch: patch });
+  // The change and its journal line («user.network») are saved together.
+  const saved = await supabase.rpc("app_update_network_user_audited", { p_actor: auditActor(actor), p_target: targetId, p_patch: patch });
   if (saved.error) return { error: saved.error };
   const outcome = saved.data as { forbidden?: boolean; data: NetworkUserRow };
   if (outcome.forbidden) return { forbidden: true as const };

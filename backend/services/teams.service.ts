@@ -1,4 +1,6 @@
 import { getSupabaseAdmin } from "@/backend/infrastructure/supabase/admin-client";
+import { auditActor } from "@/backend/services/audit-log.service";
+import type { AuthUser } from "@/shared/domain/types";
 
 type TeamInput = { name?: string; description?: string; isActive?: boolean };
 
@@ -36,9 +38,10 @@ export async function removeTeam(id: string) {
   return result.error ? { error: result.error } : { data: true };
 }
 
-export async function deleteTeam(id: string) {
+/** Deletes the team and writes «team.delete» to the journal in one transaction (app_delete_team_audited). */
+export async function deleteTeam(actor: Pick<AuthUser, "id" | "name" | "role">, id: string) {
   const supabase = getSupabaseAdmin();
   if (!supabase) return { unavailable: true as const };
-  const result = await supabase.from("teams").delete().eq("id", id);
+  const result = await supabase.rpc("app_delete_team_audited", { p_actor: auditActor(actor), p_team: id });
   return result.error ? { error: result.error } : { data: true };
 }
