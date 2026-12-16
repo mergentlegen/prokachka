@@ -21,7 +21,7 @@ export type AuditLogItem = {
 type Actor = Pick<AuthUser, "id" | "name" | "role">;
 
 /** Who acted, as the database functions that write the journal together with the action expect it (app_audit_write). */
-export function auditActor(actor: Actor) {
+export function auditActor(actor: { id: string; name: string; role: string }) {
   return { id: isUuid(actor.id) ? actor.id : null, name: actor.role === "ceo" && !isUuid(actor.id) ? "CEO" : actor.name, role: actor.role };
 }
 
@@ -55,9 +55,9 @@ export async function auditUser(id: string): Promise<AuditUserSnapshot | null> {
   } catch { return null; }
 }
 
-const labelColumns = { teams: "name", tasks: "title,team_id", task_programs: "title,team_id", announcements: "title,team_id" } as const;
+const labelColumns = { tasks: "title,team_id" } as const;
 
-/** The name of a record read before it is deleted; the journal keeps it after the row is gone. */
+/** A task's name and team for the one journal line still written after the action («task.video», which follows a file upload). */
 export async function auditRecord(table: keyof typeof labelColumns, id: string): Promise<{ label: string; teamId: string | null } | null> {
   try {
     const supabase = getSupabaseAdmin();
@@ -65,20 +65,7 @@ export async function auditRecord(table: keyof typeof labelColumns, id: string):
     const result = await supabase.from(table).select(labelColumns[table]).eq("id", id).maybeSingle();
     if (result.error || !result.data) return null;
     const row = result.data as unknown as Record<string, unknown>;
-    return { label: String(row.name ?? row.title ?? ""), teamId: table === "teams" ? id : row.team_id ? String(row.team_id) : null };
-  } catch { return null; }
-}
-
-/** Star awards and join requests are named after the participant they concern. */
-export async function auditPersonRecord(table: "star_awards" | "team_join_requests", id: string): Promise<{ label: string; teamId: string | null; stars?: number } | null> {
-  try {
-    const supabase = getSupabaseAdmin();
-    if (!supabase || !isUuid(id)) return null;
-    const result = await supabase.from(table).select(table === "star_awards" ? "team_id,stars,users!user_id(name)" : "team_id,users!team_join_requests_user_id_fkey(name)").eq("id", id).maybeSingle();
-    if (result.error || !result.data) return null;
-    const row = result.data as unknown as { team_id?: string; stars?: number; users?: { name?: string } | Array<{ name?: string }> };
-    const person = Array.isArray(row.users) ? row.users[0] : row.users;
-    return { label: String(person?.name || ""), teamId: row.team_id ? String(row.team_id) : null, stars: row.stars };
+    return { label: String(row.title ?? ""), teamId: row.team_id ? String(row.team_id) : null };
   } catch { return null; }
 }
 

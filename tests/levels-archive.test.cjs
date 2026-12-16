@@ -238,6 +238,7 @@ test('from level 2 on there are programs only: separate tasks and ready games st
   const supabase = { from: (table) => query(table), rpc: async (name, args) => { calls.push([name, args]);
     if (name === 'app_update_program') return { data: { data: { id: 'ready', level: 2 } }, error: null };
     if (name === 'app_set_program_level') return { data: { data: { id: 'ready', level: args.p_level } }, error: null };
+    if (name === 'app_task_create_audited') return { data: { id: 'task', ...args.p_task }, error: null };
     return { data: { program: { id: 'ready' }, tasks: [{ id: 'task' }] }, error: null }; } };
   const mocks = { '@/backend/infrastructure/supabase/admin-client': { getSupabaseAdmin: () => supabase }, '@/backend/services/network.service': {}, '@/backend/infrastructure/supabase/read-pages': {}, '@/backend/services/task-attachments.service': {} };
   const programs = loadTs('backend/services/programs.service.ts', mocks);
@@ -257,8 +258,9 @@ test('from level 2 on there are programs only: separate tasks and ready games st
   assert.equal(calls[0][0], 'app_set_program_level');
   // A separate task cannot be created on level 2; on level 1 it can.
   const tasks = loadTs('backend/services/tasks.service.ts', mocks);
-  assert.match((await tasks.insertTask({ title: 'Т', description: 'Д', teamId: 'team', level: 2 })).validationError, /только программы/);
-  assert.equal((await tasks.insertTask({ title: 'Т', description: 'Д', teamId: 'team', level: 1, maxPoints: 5 })).data.level, 1);
+  const mentor = { id: 'mentor', name: 'Наставник', role: 'admin' };
+  assert.match((await tasks.insertTask({ title: 'Т', description: 'Д', teamId: 'team', level: 2 }, mentor)).validationError, /только программы/);
+  assert.equal((await tasks.insertTask({ title: 'Т', description: 'Д', teamId: 'team', level: 1, maxPoints: 5 }, mentor)).data.level, 1);
   const source = fs.readFileSync('backend/services/tasks.service.ts', 'utf8');
   assert.match(source, /if \(levelHasOnlyPrograms\(input\.level as number \| undefined\)\) return \{ validationError/, 'moving a separate task to level 2 is refused');
 });

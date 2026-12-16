@@ -5,9 +5,10 @@ import { readyProgramByKey } from "@/shared/domain/ready-programs";
 import { levelHasOnlyPrograms } from "@/shared/domain/levels";
 import type { ReadyProgramKey, TaskInteractiveKind, TaskPublicationType } from "@/shared/domain/types";
 import { removeAttachmentPaths } from "@/backend/services/task-attachments.service";
+import { auditActor } from "@/backend/services/audit-log.service";
 
 type ProgramTaskInput = { title: string; description: string; maxPoints: number; resourceUrl?: string | null; publicationType?: TaskPublicationType; interactiveKind?: TaskInteractiveKind };
-type ProgramViewer = { id: string; role: string; teamId?: string; canPublishTasks?: boolean };
+type ProgramViewer = { id: string; name: string; role: string; teamId?: string; canPublishTasks?: boolean };
 export type ProgramInput = { teamId: string; title: string; deadlineHours: number; tasks: ProgramTaskInput[]; publisherId?: string; audienceRootId?: string | null; templateKey?: ReadyProgramKey; level?: number };
 
 export async function findPrograms(teamId?: string, viewer?: ProgramViewer) {
@@ -25,12 +26,18 @@ export async function findPrograms(teamId?: string, viewer?: ProgramViewer) {
   const allowedAuthors = descendants(network.data, viewer.id, true);
   return { data: (result.data || []).filter((program) => isAudienceVisible(network.data, viewer.id, program.audience_root_id) || (program.publisher_id && allowedAuthors.has(String(program.publisher_id)))) };
 }
-export async function createProgram(input: ProgramInput) {
+/**
+ * Creates the program with its steps. A mentor's program writes «program.create» to the journal in the same transaction
+ * (app_create_program_audited); a ready game from the catalog (no actor) is not a journal line, as before.
+ */
+export async function createProgram(input: ProgramInput, actor?: Pick<ProgramViewer, "id" | "name" | "role">) {
   const supabase = getSupabaseAdmin();
   if (!supabase) return { unavailable: true as const };
   const { level = 1, ...program } = input;
   // A program above level 1 is created and moved in one transaction, so nobody sees it on the wrong level.
-  const result = level > 1 ? await supabase.rpc("app_create_program_level", { p_input: program, p_level: level }) : await supabase.rpc("app_create_program", { p_input: program });
+  const result = actor
+    ? await supabase.rpc("app_create_program_audited", { p_actor: auditActor(actor), p_input: program, p_level: level })
+    : await supabase.rpc("app_create_program", { p_input: program });
   return result.error ? { error: result.error } : { data: result.data as { program: Record<string, unknown>; tasks: Record<string, unknown>[] } };
 }
 
@@ -118,9 +125,8 @@ export async function updateProgram(id: string, changes: { title?: string; deadl
     if (outcome.forbidden) return { forbidden: true as const };
     if (!Object.values(input).some((value) => value !== undefined)) return { data: outcome.data };
   }
-  const result = await supabase.rpc("app_update_program", {
-    p_id: id, p_patch: input, p_actor: actor.id === "ceo" ? null : actor.id, p_ceo: actor.role === "ceo",
-  });
+  // A new name goes to the journal in the same transaction (app_update_program_audited).
+  const result = await supabase.rpc("app_update_program_audited", { p_actor: auditActor(actor), p_id: id, p_patch: input, p_ceo: actor.role === "ceo" });
   if (result.error) return { error: result.error };
   const outcome = result.data as { data?: Record<string, unknown>; forbidden?: boolean };
   return outcome.forbidden ? { forbidden: true as const } : { data: outcome.data };
@@ -150,9 +156,9 @@ export async function deleteProgram(id: string, actor?: ProgramViewer) {
   if (taskRows.error) return { error: taskRows.error };
   const attachments = taskRows.data?.length ? await supabase.from("task_attachments").select("storage_path").in("task_id", taskRows.data.map((row) => String(row.id))) : { data: [], error: null };
   if (attachments.error) return { error: attachments.error };
-  let query = supabase.from("task_programs").delete().eq("id", id);
-  if (actor?.role !== "ceo" && actor?.teamId) query = query.eq("team_id", actor.teamId);
-  const result = await query.select("id");
+  if (!actor) return { forbidden: true as const };
+  // The program, its steps and the «program.delete» journal line go in one transaction; files are removed after.
+  const result = await supabase.rpc("app_program_delete_audited", { p_actor: auditActor(actor), p_program: id, p_team: actor.role !== "ceo" && actor.teamId ? actor.teamId : null });
   if (result.error) return { error: result.error };
   const cleanup = await removeAttachmentPaths((attachments.data || []).map((row) => String(row.storage_path)));
   return { data: true, storageCleanupWarning: cleanup.warning };

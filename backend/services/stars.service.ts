@@ -2,6 +2,7 @@ import { getSupabaseAdmin } from "@/backend/infrastructure/supabase/admin-client
 import { canReviewNetwork, descendants, findTeamNetwork } from "@/backend/services/network.service";
 import { starAwardOption, type StarAwardKind } from "@/shared/domain/star-awards";
 import { readPages } from "@/backend/infrastructure/supabase/read-pages";
+import { auditActor } from "@/backend/services/audit-log.service";
 
 const starSelect = "id,user_id,team_id,mentor_id,award_kind,stars,comment,created_at,mentor:users!mentor_id(name)";
 
@@ -23,42 +24,37 @@ export async function findStarAwards(options: { teamId?: string; userId?: string
   return { data: (result.data || []).filter((award) => allowed.has(String(award.user_id))) };
 }
 
+/** Gives the stars and writes «star.award» to the journal in one transaction (app_star_award_audited); the mentor is the actor. */
 export async function insertStarAward(input: {
   userId: string;
   teamId: string;
-  mentorId: string;
   kind: StarAwardKind;
   comment: string;
-}) {
+}, actor: { id: string; name: string; role: string }) {
   const supabase = getSupabaseAdmin();
   if (!supabase) return { unavailable: true as const };
-  if (input.userId === input.mentorId) return { forbidden: true as const };
+  if (input.userId === actor.id) return { forbidden: true as const };
   const option = starAwardOption(input.kind);
   if (!option) return { error: new Error("Unknown star award kind") };
 
-  const result = await supabase
-    .from("star_awards")
-    .insert({
-      user_id: input.userId,
-      team_id: input.teamId,
-      mentor_id: input.mentorId,
-      award_kind: option.kind,
-      stars: option.stars,
-      comment: input.comment,
-    })
-    .select(starSelect)
-    .single();
-
-  return result.error ? { error: result.error } : { data: result.data };
+  const result = await supabase.rpc("app_star_award_audited", {
+    p_actor: auditActor(actor), p_user: input.userId, p_team: input.teamId, p_kind: option.kind, p_stars: option.stars, p_comment: input.comment,
+  });
+  return result.error ? { error: result.error } : { data: result.data as Record<string, unknown> };
 }
 
-export async function removeStarAward(id: string, actor: { id: string; role: string; teamId?: string; canReview?: boolean }) {
+/** Takes the stars back and writes «star.revoke» to the journal in one transaction (app_star_revoke_audited). */
+export async function removeStarAward(id: string, actor: { id: string; name: string; role: string; teamId?: string; canReview?: boolean }) {
   const supabase = getSupabaseAdmin();
   if (!supabase) return { unavailable: true as const };
 
   const current = await supabase.from("star_awards").select("id,user_id,team_id,mentor_id").eq("id", id).maybeSingle();
   if (current.error || !current.data) return { forbidden: true as const };
-  if (actor.role === "ceo") return supabase.from("star_awards").delete().eq("id", id).then((result) => result.error ? { error: result.error } : { data: true });
+  const revoke = async (team: string | null) => {
+    const result = await supabase.rpc("app_star_revoke_audited", { p_actor: auditActor(actor), p_award: id, p_team: team });
+    return result.error ? { error: result.error } : { data: true };
+  };
+  if (actor.role === "ceo") return revoke(null);
   if (!actor.teamId || current.data.team_id !== actor.teamId) return { forbidden: true as const };
   if (actor.role === "member") {
     if (!actor.canReview || current.data.mentor_id !== actor.id) return { forbidden: true as const };
@@ -67,6 +63,5 @@ export async function removeStarAward(id: string, actor: { id: string; role: str
     if ("error" in network) return { error: network.error };
     if (!canReviewNetwork(network.data, actor.id, String(current.data.user_id), actor.role)) return { forbidden: true as const };
   }
-  const result = await supabase.from("star_awards").delete().eq("id", id).eq("team_id", actor.teamId);
-  return result.error ? { error: result.error } : { data: true };
+  return revoke(actor.teamId);
 }

@@ -4,8 +4,9 @@ import { validMiles } from "@/shared/domain/miles";
 import { levelHasOnlyPrograms } from "@/shared/domain/levels";
 import { descendants, findTeamNetwork, isAudienceVisible } from "@/backend/services/network.service";
 import { removeAttachmentPaths } from "@/backend/services/task-attachments.service";
+import { auditActor } from "@/backend/services/audit-log.service";
 
-type TaskViewer = { id: string; role: string; teamId?: string; canPublishTasks?: boolean };
+type TaskViewer = { id: string; name: string; role: string; teamId?: string; canPublishTasks?: boolean };
 
 type TaskInput = {
   title?: string; description?: string; maxPoints?: number; deadlineAt?: string | null; isActive?: boolean; isPinned?: boolean; teamId?: string;
@@ -30,7 +31,8 @@ export async function findTasks(teamId?: string, viewer?: TaskViewer) {
   return { data: (result.data || []).filter((task) => isAudienceVisible(network.data, viewer.id, task.audience_root_id) || (task.publisher_id && allowedAuthors.has(String(task.publisher_id)))) };
 }
 
-export async function insertTask(input: Required<Pick<TaskInput, "title" | "description">> & TaskInput) {
+/** Creates the task and writes «task.create» to the journal in one transaction (app_task_create_audited). */
+export async function insertTask(input: Required<Pick<TaskInput, "title" | "description">> & TaskInput, actor: Pick<TaskViewer, "id" | "name" | "role">) {
   const supabase = getSupabaseAdmin();
   if (!supabase) return { unavailable: true as const };
   if (!input.teamId) return { validationError: "Задание должно быть привязано к команде." };
@@ -44,7 +46,7 @@ export async function insertTask(input: Required<Pick<TaskInput, "title" | "desc
   if (!input.programId && levelHasOnlyPrograms(input.level)) return { validationError: "На уровне 2 и выше только программы: добавьте задание шагом программы." };
   const maxPoints = input.maxPoints === undefined ? 0 : Number(input.maxPoints);
   if (!validMiles(maxPoints)) return { validationError: "Некорректное количество миль." };
-  const result = await supabase.from("tasks").insert({
+  const result = await supabase.rpc("app_task_create_audited", { p_actor: auditActor(actor), p_task: {
     title: input.title, description: input.description, team_id: input.teamId,
     max_points: maxPoints,
     deadline_at: input.publicationType === "sequential" ? null : input.deadlineAt || null,
@@ -56,8 +58,8 @@ export async function insertTask(input: Required<Pick<TaskInput, "title" | "desc
     // A program step takes its program's level in the database.
     level: input.level || 1,
     voice_answer: input.voiceAnswer === true,
-  }).select().single();
-  return result.error ? { error: result.error } : { data: result.data };
+  } });
+  return result.error ? { error: result.error } : { data: result.data as Record<string, unknown> };
 }
 
 export async function patchTask(id: string, input: TaskInput, actor?: TaskViewer) {
@@ -93,6 +95,7 @@ export async function patchTask(id: string, input: TaskInput, actor?: TaskViewer
   return result.error ? { error: result.error } : { data: result.data };
 }
 
+/** Deletes the task and writes «task.delete» to the journal in one transaction (app_task_delete_audited); files go after. */
 export async function deleteTask(id: string, actor?: TaskViewer) {
   const supabase = getSupabaseAdmin();
   if (!supabase) return { unavailable: true as const };
@@ -103,9 +106,8 @@ export async function deleteTask(id: string, actor?: TaskViewer) {
   if (current.data.interactive_kind && current.data.publication_type !== "sequential") return { validationError: "Используйте «Убрать из заданий» в каталоге: это сохраняет игру, результаты и мили." };
   const attachments = await supabase.from("task_attachments").select("storage_path").eq("task_id", id);
   if (attachments.error) return { error: attachments.error };
-  let query = supabase.from("tasks").delete().eq("id", id);
-  if (actor?.role !== "ceo" && actor?.teamId) query = query.eq("team_id", actor.teamId);
-  const result = await query.select("id");
+  if (!actor) return { forbidden: true as const };
+  const result = await supabase.rpc("app_task_delete_audited", { p_actor: auditActor(actor), p_task: id, p_team: actor.role !== "ceo" && actor.teamId ? actor.teamId : null });
   if (result.error) return { error: result.error };
   const cleanup = await removeAttachmentPaths((attachments.data || []).map((row) => String(row.storage_path)));
   return { data: true, storageCleanupWarning: cleanup.warning };

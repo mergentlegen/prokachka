@@ -5,7 +5,6 @@ import { isUuid } from "@/backend/http/security";
 import { getSupabaseAdmin } from "@/backend/infrastructure/supabase/admin-client";
 import { findStarAwards, insertStarAward, removeStarAward } from "@/backend/services/stars.service";
 import { starAwardOption } from "@/shared/domain/star-awards";
-import { auditPersonRecord, recordAudit } from "@/backend/services/audit-log.service";
 
 
 function isValidComment(value: unknown) {
@@ -77,14 +76,12 @@ export async function createStarAward(request: Request) {
     const result = await insertStarAward({
       userId,
       teamId: user.teamId,
-      mentorId: user.id,
       kind: awardOption.kind,
       comment: comment.trim(),
-    });
+    }, user);
     if ("unavailable" in result) return failure("База данных не настроена.", 503);
     if ("forbidden" in result) return failure("Нельзя выдавать звёзды самому себе.", 403);
     if (result.error) return failure("Не удалось присвоить звёзды.");
-    await recordAudit(user, { action: "star.award", targetId: String(userId), targetLabel: String(target.data.name || ""), teamId: user.teamId, details: { stars: awardOption.stars, kind: awardOption.kind } });
     return ok({ award: result.data }, 201);
   } catch (error) {
     return requestBodyFailure(error) || failure("Некорректные данные.", 400);
@@ -97,11 +94,9 @@ export async function deleteStarAward(request: Request, id: string) {
   if (!user || (user.role !== "admin" && !(user.role === "member" && user.canReview))) return failure("Недостаточно прав.", user ? 403 : 401);
   if (!user.teamId) return failure("Сначала назначьте команду.", 400);
 
-  const before = await auditPersonRecord("star_awards", id);
   const result = await removeStarAward(id, user);
   if ("unavailable" in result) return failure("База данных не настроена.", 503);
   if ("forbidden" in result) return failure("У вас нет доступа к этой выдаче.", 403);
   if (result.error) return failure("Не удалось отменить выдачу звёзд.");
-  await recordAudit(user, { action: "star.revoke", targetId: id, targetLabel: before?.label, teamId: before?.teamId, details: before?.stars ? { stars: before.stars } : {} });
   return ok({});
 }

@@ -103,13 +103,18 @@ function dbMock(results = {}) {
 }
 test('service inserts independent awards and derives stars from kind, not caller numbers', async () => {
   const db = dbMock();
+  const rpc = [];
+  db.rpc = async (name, args) => { rpc.push([name, args]); return { data: { id: 'award' }, error: null }; };
   const service = load('backend/services/stars.service.ts', { [dbKey]: { getSupabaseAdmin: () => db }, [networkKey]: {} });
-  for (const kind of ['starter', 'premium']) await service.insertStarAward({ userId: 'member', mentorId: 'mentor', teamId: 'team', kind, stars: 99, comment: '' });
-  const values = db.calls.map((call) => call.ops.find(([op]) => op === 'insert')[1]);
-  assert.deepEqual(values.map((value) => value.stars), [1, 5]);
-  assert.deepEqual(values.map((value) => value.award_kind), ['starter', 'premium']);
-  assert.ok(!db.calls.some(({ ops }) => ops.some(([op]) => op === 'upsert' || op === 'update')));
-  assert.equal((await service.insertStarAward({ userId: 'self', mentorId: 'self', kind: 'premium' })).forbidden, true);
+  const mentor = { id: '33333333-3333-4333-8333-333333333333', name: 'Наставник', role: 'member' };
+  for (const kind of ['starter', 'premium']) await service.insertStarAward({ userId: 'member', teamId: 'team', kind, stars: 99, comment: '' }, mentor);
+  // Each award is a new row given together with its journal line (app_star_award_audited); the mentor is the one who acts.
+  assert.deepEqual(rpc.map(([name]) => name), ['app_star_award_audited', 'app_star_award_audited']);
+  assert.deepEqual(rpc.map(([, args]) => args.p_stars), [1, 5]);
+  assert.deepEqual(rpc.map(([, args]) => args.p_kind), ['starter', 'premium']);
+  assert.deepEqual(rpc[0][1].p_actor, { id: mentor.id, name: 'Наставник', role: 'member' });
+  assert.ok(!db.calls.some(({ ops }) => ops.some(([op]) => op === 'insert' || op === 'upsert' || op === 'update')));
+  assert.equal((await service.insertStarAward({ userId: mentor.id, kind: 'premium' }, mentor)).forbidden, true);
 });
 test('common star ranking uses the SQL aggregate and preserves its totals', async () => {
   const db = dbMock({ aggregate: { data: [{ id: 'b', name: 'Bob', points: '5' }, { id: 'a', name: 'Alice', points: '4' }] } });

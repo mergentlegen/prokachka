@@ -11,7 +11,7 @@ import {
 } from "@/backend/services/announcements.service";
 import { getSupabaseAdmin } from "@/backend/infrastructure/supabase/admin-client";
 import { scheduleTelegramDelivery } from "@/backend/services/telegram-notifications.service";
-import { auditRecord, recordAudit } from "@/backend/services/audit-log.service";
+import { recordAudit } from "@/backend/services/audit-log.service";
 
 /** Queues the announcement for the participants who see it; returns how many messages will go out. */
 async function queueAnnouncementTelegram(actorId: string, announcementId: string) {
@@ -159,11 +159,9 @@ export async function deleteAnnouncement(request: Request, id: string) {
   if (!user || (user.role !== "ceo" && user.role !== "admin" && !user.canPublishTasks)) return failure("Недостаточно прав.", user ? 403 : 401);
   if (user.role !== "ceo" && !user.teamId) return failure("Сначала назначьте команду.", 400);
 
-  const before = await auditRecord("announcements", id);
   const result = await removeAnnouncement(id, user);
   if ("unavailable" in result) return failure("База данных не настроена.", 503);
   if ("forbidden" in result) return failure("У вас нет доступа к этому объявлению.", 403);
   if (result.error) return failure("Не удалось удалить объявление.");
-  await recordAudit(user, { action: "announcement.delete", targetId: id, targetLabel: before?.label, teamId: before?.teamId });
   return ok({});
 }

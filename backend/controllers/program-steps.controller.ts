@@ -3,7 +3,7 @@ import { failure, ok } from "@/backend/http/api-response";
 import { isUuid, parseExternalUrl } from "@/backend/http/security";
 import { readLimitedJson, requestBodyFailure } from "@/backend/http/request-body";
 import { getSupabaseAdmin } from "@/backend/infrastructure/supabase/admin-client";
-import { auditRecord, recordAudit } from "@/backend/services/audit-log.service";
+import { auditActor } from "@/backend/services/audit-log.service";
 import { validMiles } from "@/shared/domain/miles";
 import { programGame } from "@/shared/domain/program-games";
 
@@ -26,13 +26,12 @@ export async function addProgramGame(request: Request, programId: string) {
     const body = await readLimitedJson(request);
     const game = programGame(body.kind);
     if (!game) return failure("Такой игры нет в каталоге.", 400);
-    const result = await call("app_program_add_game", { p_actor: user.id, p_program: programId, p_kind: game.kind });
+    // The step and its «task.create» journal line are saved in one transaction.
+    const result = await call("app_program_add_game_audited", { p_actor: auditActor(user), p_program: programId, p_kind: game.kind, p_label: `Игра «${game.title}»`, p_reward: game.reward });
     if ("unavailable" in result) return failure("База данных не настроена.", 503);
     if ("error" in result) return failure("Не удалось добавить игру.", 503);
     if (result.payload.forbidden) return failure("Изменять программу может её автор или руководитель команды.", 403);
     if (result.payload.validationError) return failure(result.payload.validationError, 409);
-    const program = await auditRecord("task_programs", programId);
-    await recordAudit(user, { action: "task.create", targetId: String((result.payload.data as { id?: string })?.id || ""), targetLabel: `Игра «${game.title}»`, teamId: program?.teamId, details: { programStep: true, miles: game.reward } });
     return ok({ task: result.payload.data, reopened: Number(result.payload.reopened || 0) }, 201);
   } catch (error) { return requestBodyFailure(error) || failure("Некорректные данные.", 400); }
 }
@@ -51,15 +50,12 @@ export async function addProgramStep(request: Request, programId: string) {
     if ("error" in resourceUrl) return failure(resourceUrl.error, 400);
     const maxPoints = Number(body.maxPoints ?? 0);
     if (!validMiles(maxPoints)) return failure("Некорректное количество миль.", 400);
-    const result = await call("app_program_add_step", { p_actor: user.id, p_program: programId, p_title: title, p_description: description, p_resource_url: resourceUrl.value ?? null, p_max_points: maxPoints });
+    const result = await call("app_program_add_step_audited", { p_actor: auditActor(user), p_program: programId, p_title: title, p_description: description, p_resource_url: resourceUrl.value ?? null, p_max_points: maxPoints });
     if ("unavailable" in result) return failure("База данных не настроена.", 503);
     if ("error" in result) return failure("Не удалось добавить шаг.", 503);
     if (result.payload.forbidden) return failure("Изменять программу может её автор или руководитель команды.", 403);
     if (result.payload.validationError) return failure(result.payload.validationError, 409);
-    const program = await auditRecord("task_programs", programId);
-    const reopened = Number(result.payload.reopened || 0);
-    await recordAudit(user, { action: "task.create", targetId: String((result.payload.data as { id?: string })?.id || ""), targetLabel: title, teamId: program?.teamId, details: { programStep: true, miles: maxPoints, reopened } });
-    return ok({ task: result.payload.data, reopened }, 201);
+    return ok({ task: result.payload.data, reopened: Number(result.payload.reopened || 0) }, 201);
   } catch (error) { return requestBodyFailure(error) || failure("Некорректные данные.", 400); }
 }
 

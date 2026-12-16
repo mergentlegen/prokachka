@@ -73,11 +73,15 @@ test('a mentor can put «Безоплатное членство» into a progra
   const controller = load('backend/controllers/program-steps.controller.ts', {
     '@/backend/http/current-user': { getCurrentUser: async () => ({ id: 'a', role: 'admin', teamId: 'team', name: 'Асель' }) },
     '@/backend/infrastructure/supabase/admin-client': { getSupabaseAdmin: () => ({ rpc: async (name, args) => { rpc.push([name, args]); return { data: { data: { id: task }, reopened: 0 }, error: null }; } }) },
-    '@/backend/services/audit-log.service': { auditRecord: async () => ({ teamId: 'team' }), recordAudit: async (_user, entry) => { rpc.push(['audit', entry.targetLabel]); } },
+    '@/backend/services/audit-log.service': { auditActor: (user) => ({ id: user.id, name: user.name, role: user.role }) },
   });
   const req = new Request('http://localhost/api/programs/' + program + '/games', { method: 'POST', body: JSON.stringify({ kind: 'free-membership' }) });
   assert.equal((await controller.addProgramGame(req, program)).status, 201);
-  assert.deepEqual(rpc, [['app_program_add_game', { p_actor: 'a', p_program: program, p_kind: 'free-membership' }], ['audit', 'Игра «Безоплатное членство»']]);
+  // One database call adds the game and writes its journal line under the game's name.
+  assert.equal(rpc.length, 1);
+  assert.equal(rpc[0][0], 'app_program_add_game_audited');
+  assert.deepEqual({ ...rpc[0][1], p_reward: undefined }, { p_actor: { id: 'a', name: 'Асель', role: 'admin' }, p_program: program, p_kind: 'free-membership', p_label: 'Игра «Безоплатное членство»', p_reward: undefined });
+  assert.ok(rpc[0][1].p_reward > 0, 'the journal keeps the game\'s miles');
 });
 
 // The game with a fake site that follows app_free_membership, and timers run by hand.

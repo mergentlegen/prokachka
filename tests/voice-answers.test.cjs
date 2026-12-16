@@ -43,9 +43,11 @@ test('a new task and an edit save the flag', async () => {
   const query = { insert(row) { saved.push(['insert', row]); return this; }, update(row) { saved.push(['update', row]); return this; }, select() { return this; }, eq() { return this; },
     async single() { return { data: { id: 't' }, error: null }; },
     async maybeSingle() { return { data: { id: 't', team_id: 'team', publisher_id: 'a', program_id: null, interactive_kind: null, publication_type: 'evergreen' }, error: null }; } };
-  const service = loadTs('backend/services/tasks.service.ts', { '@/backend/infrastructure/supabase/admin-client': { getSupabaseAdmin: () => ({ from: () => query }) } });
-  await service.insertTask({ title: 'Голос', description: 'Запиши', teamId: 'team', voiceAnswer: true });
+  const rpc = async (name, args) => { saved.push([name, args.p_task]); return { data: { id: 't' }, error: null }; };
+  const service = loadTs('backend/services/tasks.service.ts', { '@/backend/infrastructure/supabase/admin-client': { getSupabaseAdmin: () => ({ from: () => query, rpc }) } });
+  await service.insertTask({ title: 'Голос', description: 'Запиши', teamId: 'team', voiceAnswer: true }, { id: 'a', name: 'Асель', role: 'admin' });
   await service.patchTask('t', { voiceAnswer: false }, { id: 'a', role: 'admin', teamId: 'team' });
+  assert.equal(saved[0][0], 'app_task_create_audited');
   assert.equal(saved[0][1].voice_answer, true);
   assert.deepEqual(saved[1], ['update', { voice_answer: false }]);
 });

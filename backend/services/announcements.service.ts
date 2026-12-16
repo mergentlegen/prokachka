@@ -2,9 +2,10 @@ import { readPages } from "@/backend/infrastructure/supabase/read-pages";
 import { getSupabaseAdmin } from "@/backend/infrastructure/supabase/admin-client";
 import { descendants, findTeamNetwork, isAudienceVisible } from "@/backend/services/network.service";
 import { withAvatarUrls } from "@/backend/services/avatar-urls.service";
+import { auditActor } from "@/backend/services/audit-log.service";
 import { releaseAnnouncementPhotoIntent, uploadAnnouncementPhotos, validatePhotoFiles, withAnnouncementPhotoUrls, type StoredAnnouncementPhoto } from "@/backend/services/announcement-photos.service";
 
-type AnnouncementViewer = { id: string; role: string; teamId?: string; canPublishTasks?: boolean };
+type AnnouncementViewer = { id: string; name: string; role: string; teamId?: string; canPublishTasks?: boolean };
 
 export type AnnouncementInput = {
   title?: string;
@@ -133,10 +134,8 @@ export async function removeAnnouncement(id: string, actor?: AnnouncementViewer)
   const current = await supabase.from("announcements").select("id,team_id,author_id").eq("id", id).maybeSingle();
   if (current.error || !current.data) return { forbidden: true as const };
   const canDelete = actor?.role === "ceo" || (Boolean(actor?.teamId) && current.data.team_id === actor?.teamId && (actor?.role === "admin" || (actor?.canPublishTasks === true && current.data.author_id === actor.id)));
-  if (!canDelete) return { forbidden: true as const };
-  let query = supabase.from("announcements").delete().eq("id", id);
-  if (actor?.role !== "ceo" && actor?.teamId) query = query.eq("team_id", actor.teamId);
-
-  const result = await query;
+  if (!canDelete || !actor) return { forbidden: true as const };
+  // The deletion and its «announcement.delete» journal line are saved in one transaction.
+  const result = await supabase.rpc("app_announcement_delete_audited", { p_actor: auditActor(actor), p_announcement: id, p_team: actor.role !== "ceo" && actor.teamId ? actor.teamId : null });
   return result.error ? { error: result.error } : { data: true };
 }

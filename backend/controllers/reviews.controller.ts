@@ -5,7 +5,6 @@ import { requestBodyFailure } from "@/backend/http/request-body";
 import { getCurrentUser as currentUser } from "@/backend/http/current-user";
 import { deleteReview, findReviews, saveReview } from "@/backend/services/reviews.service";
 import { scheduleTelegramDelivery } from "@/backend/services/telegram-notifications.service";
-import { recordAudit } from "@/backend/services/audit-log.service";
 
 export async function listReviews(request: Request) {
   const user = await currentUser(request);
@@ -57,7 +56,5 @@ export async function removeReview(request: Request, id: string) {
   if ("error" in result) return failure("Не удалось удалить отзыв.");
   if (result.data.notFound) return failure("Отзыв уже удалён.", 404);
   if (result.data.forbidden) return failure("Удалить этот отзыв может автор, его наставник или руководитель команды.", 403);
-  // A mentor removing someone's review goes to the leader's journal; authors removing their own do not.
-  if (!result.data.own) await recordAudit(user, { action: "review.delete", targetId: id, targetLabel: result.data.authorName, teamId: result.data.teamId ?? null, details: { rating: result.data.rating } });
   return ok({ deleted: true });
 }

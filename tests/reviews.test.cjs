@@ -36,14 +36,23 @@ test('writing a review checks the stars, the text length and that the writer is 
   }
 });
 
-test('a mentor deleting someone else’s review goes to the journal; the author deleting their own does not', async () => {
+test('deleting a review goes through one database call that also writes the journal (for a mentor, not for the author)', async () => {
   const audits = [];
   const mentorDeletes = controllerWith({ audits, service: { deleteReview: async () => ({ data: { deleted: true, own: false, authorName: 'Алия', teamId: member.teamId, rating: 2 } }) } });
   assert.equal((await mentorDeletes.removeReview(new Request('http://localhost'), reviewId)).status, 200);
-  assert.deepEqual(audits.map((entry) => [entry.action, entry.targetLabel, entry.details.rating]), [['review.delete', 'Алия', 2]]);
-  const ownDelete = controllerWith({ audits });
-  await ownDelete.removeReview(new Request('http://localhost'), reviewId);
-  assert.equal(audits.length, 1);
+  assert.equal(audits.length, 0, 'the server no longer writes the line in a second request');
+  const calls = [];
+  const service = loadTs('backend/services/reviews.service.ts', {
+    '@/backend/infrastructure/supabase/admin-client': { getSupabaseAdmin: () => ({ rpc: async (name, args) => { calls.push([name, args]); return { data: { deleted: true }, error: null }; } }) },
+    '@/backend/services/avatar-urls.service': { withAvatarUrls: async (rows) => rows },
+    '@/backend/services/announcement-photos.service': {},
+  });
+  await service.deleteReview(member, reviewId);
+  await service.deleteReview({ id: 'ceo', name: 'Админ', role: 'ceo' }, reviewId);
+  assert.deepEqual(calls, [
+    ['app_review_delete_audited', { p_actor: { id: member.id, name: 'Алия', role: 'member' }, p_review: reviewId, p_ceo: false }],
+    ['app_review_delete_audited', { p_actor: { id: null, name: 'CEO', role: 'ceo' }, p_review: reviewId, p_ceo: true }],
+  ]);
   const refused = controllerWith({ service: { deleteReview: async () => ({ data: { forbidden: true } }) } });
   assert.equal((await refused.removeReview(new Request('http://localhost'), reviewId)).status, 403);
   assert.equal((await refused.removeReview(new Request('http://localhost'), 'not-an-id')).status, 404);

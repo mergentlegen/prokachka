@@ -3,6 +3,7 @@ import { readPages } from "@/backend/infrastructure/supabase/read-pages";
 import { getSupabaseAdmin } from "@/backend/infrastructure/supabase/admin-client";
 import { findInvitationByToken } from "@/backend/services/network.service";
 import { withAvatarUrls } from "@/backend/services/avatar-urls.service";
+import { auditActor } from "@/backend/services/audit-log.service";
 
 async function requestAvatars<T extends Record<string, unknown>>(rows: T[]) {
   const people = rows.map((row) => (Array.isArray(row.users) ? row.users[0] : row.users) || {});
@@ -73,9 +74,8 @@ export async function reviewJoinRequest(id: string, status: "approved" | "reject
   if (!actor || (actor.role !== "ceo" && (!actor.teamId || (actor.role !== "admin" && !(actor.role === "member" && actor.canReview))))) return { forbidden: true as const };
   const supabase = getSupabaseAdmin();
   if (!supabase) return { unavailable: true as const };
-  const result = await supabase.rpc("app_review_join_request", {
-    p_id: id, p_status: status, p_reviewer: actor.id === "ceo" ? null : actor.id, p_ceo: actor.role === "ceo",
-  });
+  // The decision and its «request.approve» / «request.reject» journal line are saved in one transaction.
+  const result = await supabase.rpc("app_review_join_request_audited", { p_actor: auditActor(actor), p_id: id, p_status: status, p_ceo: actor.role === "ceo" });
   if (result.error) return { error: result.error };
   const outcome = result.data as { processed?: boolean; forbidden?: boolean; validationError?: string };
   if (outcome.forbidden) return { forbidden: true as const };

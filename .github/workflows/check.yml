@@ -247,6 +247,8 @@ jobs:
           psql -X -v ON_ERROR_STOP=1 -f supabase/20261144-audit-with-action.sql
           psql -X -v ON_ERROR_STOP=1 -f tests/audit-with-action.sql
           psql -X -v ON_ERROR_STOP=1 -f tests/rewards-end-to-end.sql
+          psql -X -v ON_ERROR_STOP=1 -f supabase/20261145-audit-with-action-rest.sql
+          psql -X -v ON_ERROR_STOP=1 -f tests/audit-with-action-rest.sql
           npm run test:concurrency
       - name: Star award migration on a separate empty database
         run: |

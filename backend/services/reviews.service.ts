@@ -1,5 +1,6 @@
 import { getSupabaseAdmin } from "@/backend/infrastructure/supabase/admin-client";
 import { withAvatarUrls } from "@/backend/services/avatar-urls.service";
+import { auditActor } from "@/backend/services/audit-log.service";
 import { releaseAnnouncementPhotoIntent, uploadAnnouncementPhotos, validatePhotoFiles, withAnnouncementPhotoUrls, type StoredAnnouncementPhoto } from "@/backend/services/announcement-photos.service";
 
 type Viewer = { id: string; role: string; teamId?: string };
@@ -46,10 +47,11 @@ export async function saveReview(viewer: Viewer, input: { rating: number; body: 
   return { data: outcome.data, created: outcome.created === true };
 }
 
-export async function deleteReview(viewer: Viewer, reviewId: string) {
+/** A mentor or leader removing someone's review writes «review.delete» to the journal in the same transaction (app_review_delete_audited). */
+export async function deleteReview(viewer: Viewer & { name: string }, reviewId: string) {
   const supabase = getSupabaseAdmin();
   if (!supabase) return { unavailable: true as const };
-  const result = await supabase.rpc("app_review_delete", { p_viewer: isUuid(viewer.id) ? viewer.id : null, p_review: reviewId, p_ceo: viewer.role === "ceo" });
+  const result = await supabase.rpc("app_review_delete_audited", { p_actor: auditActor(viewer), p_review: reviewId, p_ceo: viewer.role === "ceo" });
   if (result.error) return { error: result.error };
   return { data: result.data as { deleted?: boolean; notFound?: boolean; forbidden?: boolean; own?: boolean; authorName?: string; teamId?: string; rating?: number } };
 }

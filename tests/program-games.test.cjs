@@ -50,7 +50,7 @@ test('program endpoints: only valid step lists reach the database', async () => 
   const controller = loadTs('backend/controllers/program-steps.controller.ts', {
     '@/backend/http/current-user': { getCurrentUser: async () => ({ id: 'a', role: 'admin', teamId: 'team', name: 'Асель' }) },
     '@/backend/infrastructure/supabase/admin-client': { getSupabaseAdmin: () => ({ rpc: async (name, args) => { rpc.push([name, args]); return { data: name === 'app_program_reorder' ? { data: true } : { forbidden: true }, error: null }; } }) },
-    '@/backend/services/audit-log.service': { auditRecord: async () => null, recordAudit: async () => undefined },
+    '@/backend/services/audit-log.service': { auditActor: (user) => ({ id: user.id, name: user.name, role: user.role }) },
   });
   const req = (method, body) => new Request('http://localhost/api/programs/' + program, { method, body: JSON.stringify(body) });
   assert.equal((await controller.reorderProgramSteps(req('PUT', { taskIds: ['not-a-uuid'] }), program)).status, 400);
@@ -65,6 +65,8 @@ test('a game step can be hidden or removed, but not edited like a normal task', 
     const query = { select: () => query, eq: () => query, maybeSingle: async () => ({ data: row }), update: () => query, single: async () => ({ data: { ...row, is_active: false } }), delete: () => query, then: (resolve) => resolve({ data: [], error: null }) };
     return query;
   } };
+  const deleted = [];
+  supabase.rpc = async (name, args) => { deleted.push([name, args.p_task, args.p_team]); return { data: { deleted: true }, error: null }; };
   const service = loadTs('backend/services/tasks.service.ts', {
     '@/backend/infrastructure/supabase/admin-client': { getSupabaseAdmin: () => supabase },
     '@/backend/services/task-attachments.service': { removeAttachmentPaths: async () => ({ warning: false }) },
@@ -73,6 +75,7 @@ test('a game step can be hidden or removed, but not edited like a normal task', 
   assert.match((await service.patchTask(task, { title: 'Новое имя' }, admin)).validationError, /только скрыть/);
   assert.equal((await service.patchTask(task, { isActive: false }, admin)).data.is_active, false);
   assert.equal((await service.deleteTask(task, admin)).data, true);
+  assert.deepEqual(deleted, [['app_task_delete_audited', task, 'team']], 'removed with its journal line, only in the leader\'s team');
   row.publication_type = 'evergreen';
   assert.match((await service.deleteTask(task, admin)).validationError, /каталоге/, 'catalog games still go through the catalog');
 });
@@ -82,7 +85,7 @@ test('a new step goes through checks before the database adds it to the program'
   const controller = loadTs('backend/controllers/program-steps.controller.ts', {
     '@/backend/http/current-user': { getCurrentUser: async () => ({ id: 'a', role: 'admin', teamId: 'team', name: 'Асель' }) },
     '@/backend/infrastructure/supabase/admin-client': { getSupabaseAdmin: () => ({ rpc: async (name, args) => { rpc.push([name, args]); return { data: { data: { id: task }, reopened: 3 }, error: null }; } }) },
-    '@/backend/services/audit-log.service': { auditRecord: async () => ({ teamId: 'team' }), recordAudit: async () => undefined },
+    '@/backend/services/audit-log.service': { auditActor: (user) => ({ id: user.id, name: user.name, role: user.role }) },
   });
   const post = (body) => controller.addProgramStep(new Request('http://localhost/api/programs/' + program + '/steps', { method: 'POST', body: JSON.stringify(body) }), program);
   assert.equal((await post({ title: 'Ш', description: 'Описание', maxPoints: 5 })).status, 400, 'too short title');
@@ -92,7 +95,7 @@ test('a new step goes through checks before the database adds it to the program'
   const response = await post({ title: ' Новый шаг ', description: ' Что сделать ', maxPoints: 5, resourceUrl: '' });
   assert.equal(response.status, 201);
   assert.equal((await response.json()).reopened, 3, 'the mentor learns how many finished participants got the step');
-  assert.deepEqual(rpc[0], ['app_program_add_step', { p_actor: 'a', p_program: program, p_title: 'Новый шаг', p_description: 'Что сделать', p_resource_url: null, p_max_points: 5 }]);
+  assert.deepEqual(rpc[0], ['app_program_add_step_audited', { p_actor: { id: 'a', name: 'Асель', role: 'admin' }, p_program: program, p_title: 'Новый шаг', p_description: 'Что сделать', p_resource_url: null, p_max_points: 5 }]);
 });
 
 test('a step added after a participant finished is shown as open, not missed', async () => {
@@ -165,11 +168,12 @@ test('only games from the catalog can be added to a program', async () => {
   const controller = loadTs('backend/controllers/program-steps.controller.ts', {
     '@/backend/http/current-user': { getCurrentUser: async () => ({ id: 'a', role: 'admin', teamId: 'team', name: 'Асель' }) },
     '@/backend/infrastructure/supabase/admin-client': { getSupabaseAdmin: () => ({ rpc: async (name, args) => { rpc.push([name, args]); return { data: { data: { id: task }, reopened: 0 }, error: null }; } }) },
-    '@/backend/services/audit-log.service': { auditRecord: async () => ({ teamId: 'team' }), recordAudit: async (_user, entry) => { rpc.push(['audit', entry.targetLabel]); } },
+    '@/backend/services/audit-log.service': { auditActor: (user) => ({ id: user.id, name: user.name, role: user.role }) },
   });
   const req = (body) => new Request('http://localhost/api/programs/' + program + '/games', { method: 'POST', body: JSON.stringify(body) });
   assert.equal((await controller.addProgramGame(req({ kind: 'unknown' }), program)).status, 400);
   assert.equal(rpc.length, 0);
   assert.equal((await controller.addProgramGame(req({ kind: 'safety-watch' }), program)).status, 201);
-  assert.deepEqual(rpc, [['app_program_add_game', { p_actor: 'a', p_program: program, p_kind: 'safety-watch' }], ['audit', 'Игра «Вахта безопасности»']]);
+  // One database call adds the game and writes its journal line under the game's name.
+  assert.deepEqual(rpc, [['app_program_add_game_audited', { p_actor: { id: 'a', name: 'Асель', role: 'admin' }, p_program: program, p_kind: 'safety-watch', p_label: 'Игра «Вахта безопасности»', p_reward: 2 }]]);
 });

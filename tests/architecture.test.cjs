@@ -74,7 +74,7 @@ test('teamless mentor is rejected by both request controller and service before 
   assert.equal((await controller.reviewTeamRequest(req(), 'request')).status, 403);
 });
 test('delegated reviewer uses a database-scoped application list and review RPC', async () => {
-  const actor = { id: 'reviewer', role: 'member', teamId: 'team', canReview: true };
+  const actor = { id: '44444444-4444-4444-8444-444444444444', name: 'Наставник', role: 'member', teamId: 'team', canReview: true };
   const calls = [];
   const db = { rpc: async (name, args) => {
     calls.push([name, args]);
@@ -90,7 +90,8 @@ test('delegated reviewer uses a database-scoped application list and review RPC'
   assert.equal((await service.findReviewableJoinRequests(actor.id)).data.length, 1);
   assert.deepEqual(calls[0], ['app_reviewable_join_requests', { p_viewer: actor.id, p_offset: 0, p_limit: 500 }]);
   assert.equal((await service.reviewJoinRequest('application', 'approved', actor)).data.id, 'application');
-  assert.deepEqual(calls[1], ['app_review_join_request', { p_id: 'application', p_status: 'approved', p_reviewer: actor.id, p_ceo: false }]);
+  // The decision and its journal line are one transaction (app_review_join_request_audited).
+  assert.deepEqual(calls[1], ['app_review_join_request_audited', { p_actor: { id: actor.id, name: 'Наставник', role: 'member' }, p_id: 'application', p_status: 'approved', p_ceo: false }]);
 });
 test('join-request controller exposes reviewer branch but not ordinary member requests', async () => {
   const actor = { id: 'reviewer', role: 'member', teamId: 'team', canReview: true };

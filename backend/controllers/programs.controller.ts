@@ -7,7 +7,6 @@ import { isUuid, parseExternalUrl } from "@/backend/http/security";
 import { createProgram, deleteProgram, findPrograms, saveProgramOrder, updateProgram } from "@/backend/services/programs.service";
 import { findProgramHistory } from "@/backend/services/program-history.service";
 import { packProgramHistory } from "@/shared/domain/history";
-import { auditRecord, recordAudit } from "@/backend/services/audit-log.service";
 
 function validText(value: unknown, max: number) { return typeof value === "string" && value.trim().length >= 2 && value.trim().length <= max; }
 
@@ -67,10 +66,9 @@ export async function postProgram(request: Request) {
     if (!teamId || !isUuid(teamId)) return failure("Программа должна быть привязана к команде.", 400);
     const level = body.level === undefined ? 1 : parseLevel(body.level);
     if (!level) return failure("Уровень может быть от 1 до 3.", 400);
-    const result = await createProgram({ teamId, title: body.title.trim(), deadlineHours, tasks, publisherId: user.id === "ceo" ? undefined : user.id, audienceRootId: user.role === "member" ? user.id : null, level });
+    const result = await createProgram({ teamId, title: body.title.trim(), deadlineHours, tasks, publisherId: user.id === "ceo" ? undefined : user.id, audienceRootId: user.role === "member" ? user.id : null, level }, user);
     if ("unavailable" in result) return failure("База данных не настроена.", 503);
     if (result.error) return failure("Не удалось создать программу.");
-    await recordAudit(user, { action: "program.create", targetId: String(result.data.program?.id || ""), targetLabel: body.title.trim(), teamId, details: { steps: tasks.length } });
     return ok({ program: result.data.program, tasks: result.data.tasks }, 201);
   } catch (error) { return requestBodyFailure(error) || failure("Некорректные данные.", 400); }
 }
@@ -86,14 +84,11 @@ export async function patchProgram(request: Request, id: string) {
     if (body.isActive !== undefined && typeof body.isActive !== "boolean") return failure("Некорректный статус.", 400);
     if (body.isPinned !== undefined && typeof body.isPinned !== "boolean") return failure("Некорректный статус закрепления.", 400);
     if (body.level !== undefined && !parseLevel(body.level)) return failure("Уровень может быть от 1 до 3.", 400);
-    const before = body.title !== undefined ? await auditRecord("task_programs", id) : null;
     const result = await updateProgram(id, { title: body.title, deadlineHours: body.deadlineHours === undefined ? undefined : Number(body.deadlineHours), isActive: body.isActive, isPinned: body.isPinned, level: body.level === undefined ? undefined : parseLevel(body.level) ?? undefined }, user);
     if ("unavailable" in result) return failure("База данных не настроена.", 503);
     if ("forbidden" in result) return failure("У вас нет доступа к этой программе.", 403);
     if ("validationError" in result) return failure(String(result.validationError), 400);
     if (result.error) return failure("Не удалось обновить программу.");
-    const title = typeof result.data?.title === "string" ? result.data.title : undefined;
-    if (before && title && before.label !== title) await recordAudit(user, { action: "program.rename", targetId: id, targetLabel: title, teamId: before.teamId, details: { name: [before.label, title] } });
     return ok({ program: result.data });
   } catch (error) { return requestBodyFailure(error) || failure("Некорректные данные.", 400); }
 }
@@ -121,12 +116,10 @@ export async function deleteProgramController(request: Request, id: string) {
   if (!user || !canPublish(user)) return failure("Недостаточно прав.", user ? 403 : 401);
   if (!isUuid(id)) return failure("Некорректная программа.", 400);
   if (user.role !== "ceo" && !user.teamId) return failure("За пользователем не закреплена команда.", 403);
-  const before = await auditRecord("task_programs", id);
   const result = await deleteProgram(id, user);
   if ("unavailable" in result) return failure("База данных не настроена.", 503);
   if ("forbidden" in result) return failure("У вас нет доступа к этой программе.", 403);
   if ("validationError" in result) return failure(result.validationError || "Используйте каталог готовых заданий.", 409);
   if (result.error) return failure("Не удалось удалить программу.");
-  await recordAudit(user, { action: "program.delete", targetId: id, targetLabel: before?.label, teamId: before?.teamId });
   return ok({ storageCleanupWarning: result.storageCleanupWarning });
 }

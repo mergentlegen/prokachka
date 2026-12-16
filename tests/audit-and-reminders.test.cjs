@@ -130,7 +130,7 @@ test('start reminder texts and the Almaty daytime window', () => {
   assert.equal(isAlmatyDaytime(new Date('2026-10-03T15:00:00Z')), false);
 });
 
-test('nudge endpoint: mentors only, sending is recorded in the journal and wakes the worker', async () => {
+test('nudge endpoint: mentors only, sending wakes the worker; the journal line is written by the database', async () => {
   const calls = [], audits = [];
   let deliveries = 0, actor = null, answer = { data: { reachable: 3, unreachable: 1, queued: 3, lastSentAt: null, nextAllowedAt: null } };
   const controller = loadTs('backend/controllers/task-nudges.controller.ts', {
@@ -147,19 +147,31 @@ test('nudge endpoint: mentors only, sending is recorded in the journal and wakes
   assert.equal((await controller.previewTaskNudge(req('GET'), 'bad')).status, 400);
   const preview = await controller.previewTaskNudge(req('GET'), taskId);
   assert.equal(preview.status, 200);
-  assert.deepEqual(calls.at(-1), [memberId, taskId, false]);
+  assert.deepEqual(calls.at(-1), [actor, taskId, false]);
   assert.equal(deliveries, 0);
-  assert.equal(audits.length, 0, 'a preview is not an action');
   const sent = await controller.sendTaskNudge(req('POST'), taskId);
   assert.equal((await sent.json()).nudge.queued, 3);
-  assert.deepEqual(calls.at(-1), [memberId, taskId, true]);
+  assert.deepEqual(calls.at(-1), [actor, taskId, true]);
   assert.equal(deliveries, 1);
-  assert.equal(audits[0][1].action, 'task.nudge');
-  assert.deepEqual(audits[0][1].details, { recipients: 3 });
+  assert.equal(audits.length, 0, 'the server no longer writes the line in a second request');
   answer = { validationError: 'По этому заданию уже напоминали.' };
   const repeated = await controller.sendTaskNudge(req('POST'), taskId);
   assert.equal(repeated.status, 409);
   assert.match((await repeated.json()).message, /уже напоминали/);
+});
+
+test('a preview only counts; sending queues the reminders and its journal line in one database call', async () => {
+  const calls = [];
+  const { taskNudge } = loadTs('backend/services/task-nudges.service.ts', {
+    '@/backend/infrastructure/supabase/admin-client': { getSupabaseAdmin: () => ({ rpc: async (name, params) => { calls.push([name, params]); return { data: { data: { queued: 2 } }, error: null }; } }) },
+  });
+  const leader = { id: memberId, name: 'Асель', role: 'admin' };
+  assert.deepEqual(await taskNudge(leader, taskId, false), { data: { queued: 2 } });
+  assert.deepEqual(await taskNudge(leader, taskId, true), { data: { queued: 2 } });
+  assert.deepEqual(calls, [
+    ['app_task_nudge', { p_actor: memberId, p_task: taskId, p_send: false }],
+    ['app_task_nudge_audited', { p_actor: { id: memberId, name: 'Асель', role: 'admin' }, p_task: taskId }],
+  ]);
 });
 
 test('the journal is for the CEO only and pages by id', async () => {
