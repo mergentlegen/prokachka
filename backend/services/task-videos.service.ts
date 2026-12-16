@@ -23,12 +23,13 @@ function summary(row: VideoRow, manager: boolean): TaskVideoSummary {
   };
 }
 
-/** Video status for a list of tasks. Participants never see videos that cannot be played yet. */
-export async function taskVideoSummaries(taskIds: string[], manager: boolean) {
+/** Video status for a list of tasks. Participants never see videos that cannot be played yet.
+ * null: the database did not answer — not «these tasks have no video», so the caller must not send the tasks without it. */
+export async function taskVideoSummaries(taskIds: string[], manager: boolean): Promise<Map<string, TaskVideoSummary> | null> {
   const supabase = getSupabaseAdmin();
   if (!supabase || !taskIds.length) return new Map<string, TaskVideoSummary>();
   const result = await supabase.from("task_videos").select("task_id,team_id,status,video_path,source_path,file_name,duration_seconds,last_error").in("task_id", taskIds);
-  if (result.error) return new Map<string, TaskVideoSummary>();
+  if (result.error) return null;
   return new Map((result.data as VideoRow[]).filter((row) => manager || row.video_path).map((row) => [String(row.task_id), summary(row, manager)]));
 }
 

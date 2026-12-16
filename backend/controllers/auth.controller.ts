@@ -15,6 +15,7 @@ import {
 import type { AuthUser } from "@/shared/domain/types";
 import { beginEmailRegistration, resendRegistrationEmail, verifyEmailRegistration } from "@/backend/services/email-auth.service";
 import { checkLoginAttempt } from "@/backend/services/login-security.service";
+import { ServiceUnavailableError } from "@/backend/http/service-unavailable";
 
 function emailFailure(result: { error: string; status: number; retryAfter?: number }) {
   const response = failure(result.error, result.status);
@@ -138,7 +139,9 @@ export async function session(request: Request) {
   const user = readSession(token);
   if (!user) return failure("Сессия не найдена.", 401);
 
-  const currentUser = user.id === "ceo" ? user : await findAccountById(user.id);
+  let currentUser: Awaited<ReturnType<typeof findAccountById>> | typeof user;
+  try { currentUser = user.id === "ceo" ? user : await findAccountById(user.id); }
+  catch (error) { if (error instanceof ServiceUnavailableError) return failure(error.message, 503); throw error; }
   if (!currentUser) return failure("Пользователь не найден.", 401);
   if ((currentUser.sessionVersion || 0) !== (user.sessionVersion || 0)) return failure("Пароль изменён. Войдите в аккаунт заново.", 401);
 

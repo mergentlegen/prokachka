@@ -7,6 +7,7 @@ import type { AuthUser } from "@/shared/domain/types";
 import { withAvatarUrls } from "@/backend/services/avatar-urls.service";
 import { authenticateEmailAccount } from "@/backend/services/email-auth.service";
 import { validateExistingPassword, validateNewPassword } from "@/shared/domain/password-policy";
+import { ServiceUnavailableError } from "@/backend/http/service-unavailable";
 
 type StoredAccount = { user: AuthUser; passwordHash: string };
 const demoAccounts = new Map<string, StoredAccount>();
@@ -80,7 +81,9 @@ export async function findAccountById(id: string) {
     result = await supabase.from("users").select(fields).eq("id", id).maybeSingle();
   }
   const { data, error } = result;
-  return error || !data ? null : publicUser((await withAvatarUrls([data as unknown as Record<string, unknown>]))[0]);
+  // An error is a database that could not answer, not a missing account: the caller must not sign the person out.
+  if (error) throw new ServiceUnavailableError();
+  return !data ? null : publicUser((await withAvatarUrls([data as unknown as Record<string, unknown>]))[0]);
 }
 
 export function getSessionToken(request: Request) {

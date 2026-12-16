@@ -19,7 +19,7 @@ import { ScoreCard } from "./ScoreCard";
 import { LevelArchive, LevelSwitch } from "./LevelArchive";
 import { levelHasOnlyPrograms } from "@/shared/domain/levels";
 import { LevelUpScreen } from "./LevelUpScreen";
-import { markLevelSeen } from "@/frontend/shared/api/client";
+import { markLevelSeen, SIGN_OUT_FAILED, signOut } from "@/frontend/shared/api/client";
 import { CelebrationWatcher } from "./Celebration";
 import { MemberBottomNav, memberNavIcons, memberNavItems } from "./MemberNav";
 import { latestSubmissions, plural, taskState, type TaskState } from "./member-progress";
@@ -34,7 +34,7 @@ import { AuthScreen } from "@/frontend/features/auth/AuthScreen";
 import { WelcomeVideoGate } from "@/frontend/features/member/WelcomeVideoGate";
 import { TeamSelectionScreen } from "@/frontend/features/teams/TeamSelectionScreen";
 import { formatMiles } from "@/frontend/shared/lib/format";
-import { ApiError, authFetch, clearDevSession, createMemberSubmission, createTelegramLink, loadTelegramLinkStatus, mapAuthUserToUser, refreshAuthSession, request } from "@/frontend/shared/api/client";
+import { ApiError, createMemberSubmission, createTelegramLink, loadTelegramLinkStatus, mapAuthUserToUser, refreshAuthSession, request } from "@/frontend/shared/api/client";
 import { TelegramConnect } from "@/frontend/features/telegram/TelegramConnect";
 import { AnnouncementsBlock } from "@/frontend/features/announcements/AnnouncementsBlock";
 import { createNetworkInvitation } from "@/frontend/shared/api/network-client";
@@ -232,8 +232,7 @@ export function MemberApp() {
   }
 
   async function logout() {
-    clearDevSession();
-    await authFetch("/api/auth/logout", { method: "POST" }).catch(() => undefined);
+    if (!await signOut()) { setToast(SIGN_OUT_FAILED); return; }
     window.location.href = "/";
   }
 

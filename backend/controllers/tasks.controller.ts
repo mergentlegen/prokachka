@@ -64,6 +64,8 @@ async function withTaskDetails(rows: Record<string, unknown>[], user: NonNullabl
   if ("unavailable" in attachments) return failure("База данных не настроена.", 503);
   if ("error" in attachments) return failure("Не удалось загрузить вложения заданий.");
   if (!ordered.data) return failure("Не удалось загрузить порядок заданий.", 503);
+  // Tasks without their video or test would look like tasks that have none: the page keeps what it showed before.
+  if (!videos || !quizzes) return failure("Не удалось загрузить видео и тесты заданий. Попробуйте ещё раз через минуту.", 503);
   const details = (task: Record<string, unknown>) => ({ ...task, attachments: attachments.data.get(String(task.id)) || [], video: videos.get(String(task.id)), quiz: quizzes.get(String(task.id)) });
   return ok({ tasks: ordered.data.map(details), ...extra, ...(passed.length ? { passedTasks: passed.map(details) } : {}) });
 }

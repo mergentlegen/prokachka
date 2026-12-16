@@ -1,4 +1,5 @@
 import { failure } from "@/backend/http/api-response";
+import { ServiceUnavailableError } from "@/backend/http/service-unavailable";
 
 const requestLimits = new WeakMap<Request, number>();
 export class RequestBodyError extends Error {
@@ -9,7 +10,9 @@ export function setRequestBodyLimit(request: Request, bytes: number) {
   requestLimits.set(request, bytes);
 }
 
+/** The shared answer of a controller's catch: a bad request body, or the database that could not be asked (503). */
 export function requestBodyFailure(error: unknown) {
+  if (error instanceof ServiceUnavailableError) return failure(error.message, 503);
   return error instanceof RequestBodyError ? failure(error.message, error.status) : null;
 }
 

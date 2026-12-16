@@ -5,7 +5,7 @@ import { Toast } from "@/frontend/shared/Toast";
 
 import { FormEvent, useEffect, useMemo, useRef, useState, type Dispatch, type SetStateAction } from "react";
 import { AuthScreen } from "@/frontend/features/auth/AuthScreen";
-import { ApiError, authFetch, clearDevSession, refreshAuthSession } from "@/frontend/shared/api/client";
+import { ApiError, refreshAuthSession, SIGN_OUT_FAILED, signOut } from "@/frontend/shared/api/client";
 import { useLiveUpdates } from "@/frontend/shared/hooks/use-live-updates";
 import { useRestoreScroll } from "@/frontend/shared/hooks/use-restore-scroll";
 import { readPageParam, writePageParam } from "@/frontend/shared/lib/page-state";
@@ -169,8 +169,7 @@ export function CEOApp() {
   }
 
   async function logout() {
-    clearDevSession();
-    await authFetch("/api/auth/logout", { method: "POST" }).catch(() => undefined);
+    if (!await signOut()) { setToast(SIGN_OUT_FAILED); return; }
     window.location.href = "/";
   }
 

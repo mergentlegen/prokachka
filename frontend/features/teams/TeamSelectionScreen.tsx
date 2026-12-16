@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { loadTeamSelection, submitTeamJoinRequest } from "@/frontend/shared/api/team-client";
-import { authFetch, clearDevSession } from "@/frontend/shared/api/client";
+import { ApiError, SIGN_OUT_FAILED, signOut } from "@/frontend/shared/api/client";
 import { useLiveUpdates } from "@/frontend/shared/hooks/use-live-updates";
 import { invalidateData } from "@/frontend/shared/api/data-cache";
 import type { AuthUser, Team, TeamJoinRequest } from "@/shared/domain/types";
@@ -16,6 +16,7 @@ export function TeamSelectionScreen({ authUser, onCompleted }: { authUser: AuthU
   const [pending, setPending] = useState(false);
   const [checking, setChecking] = useState(false);
   const [error, setError] = useState("");
+  const [inviteIgnored, setInviteIgnored] = useState(false);
 
   async function refresh(showLoading = false, showError = false) {
     if (showLoading) setLoading(true);
@@ -46,9 +47,17 @@ export function TeamSelectionScreen({ authUser, onCompleted }: { authUser: AuthU
     setError("");
     try {
       const inviteToken = new URLSearchParams(window.location.search).get("invite") || undefined;
-      setRequest(await submitTeamJoinRequest(selectedTeam, inviteToken));
-    } catch {
-      setError("Не удалось отправить заявку. Попробуйте ещё раз.");
+      const sent = await submitTeamJoinRequest(selectedTeam, inviteToken);
+      setRequest(sent.request);
+      if (sent.inviteIgnored) {
+        setInviteIgnored(true);
+        // The dead link is not sent again with a later request.
+        const url = new URL(window.location.href);
+        url.searchParams.delete("invite");
+        window.history.replaceState(window.history.state, "", url);
+      }
+    } catch (cause) {
+      setError(cause instanceof ApiError && cause.status < 500 && cause.status !== 401 ? cause.message : "Не удалось отправить заявку. Попробуйте ещё раз.");
     } finally { setPending(false); }
   }
 
@@ -61,22 +70,21 @@ export function TeamSelectionScreen({ authUser, onCompleted }: { authUser: AuthU
   }
 
   async function logout() {
-    await authFetch("/api/auth/logout", { method: "POST" }).catch(() => undefined);
-    clearDevSession();
+    if (!await signOut()) { setError(SIGN_OUT_FAILED); return; }
     window.location.href = "/";
   }
 
-  return <TeamSelectionView teams={teams} request={request} selectedTeam={selectedTeam} loading={loading} pending={pending} checking={checking} error={error}
+  return <TeamSelectionView teams={teams} request={request} selectedTeam={selectedTeam} loading={loading} pending={pending} checking={checking} error={error} inviteIgnored={inviteIgnored}
     onSelect={(id) => { setSelectedTeam(id); setError(""); }} onSend={() => void sendRequest()} onRefresh={() => void checkStatus()} onLogout={() => void logout()} />;
 }
 
 type ViewProps = {
   teams: Team[]; request: TeamJoinRequest | null; selectedTeam: string;
-  loading: boolean; pending: boolean; checking: boolean; error: string;
+  loading: boolean; pending: boolean; checking: boolean; error: string; inviteIgnored?: boolean;
   onSelect: (id: string) => void; onSend: () => void; onRefresh: () => void; onLogout: () => void;
 };
 
-export function TeamSelectionView({ teams, request, selectedTeam, loading, pending, checking, error, onSelect, onSend, onRefresh, onLogout }: ViewProps) {
+export function TeamSelectionView({ teams, request, selectedTeam, loading, pending, checking, error, inviteIgnored = false, onSelect, onSend, onRefresh, onLogout }: ViewProps) {
   const waiting = request?.status === "pending";
   const teamName = request?.teamName || teams.find((team) => team.id === request?.teamId)?.name || "Выбранная команда";
   const hasSelection = teams.some((team) => team.id === selectedTeam);
@@ -89,6 +97,7 @@ export function TeamSelectionView({ teams, request, selectedTeam, loading, pendi
         <h1 id="team-gate-title">Ждём решения наставника</h1>
         <p className={styles.intro}>Наставник рассмотрит вашу заявку. После одобрения откроется доступ к команде.</p>
         <div className={styles.requestTeam}><span className={styles.teamIcon} aria-hidden="true">◈</span><div><small>Ваша команда</small><strong>{teamName}</strong></div><span className={styles.pendingDot} aria-label="Ожидает решения" /></div>
+        {inviteIgnored && <div className={styles.warning} role="status">Ссылка-приглашение не сработала, поэтому заявка отправлена без неё. Наставник всё равно её увидит.</div>}
         <p className={styles.waitingNote}>Ничего отправлять повторно не нужно.</p>
         {error && <div className={styles.error} role="alert">{error}</div>}
         <button type="button" className={styles.secondary} disabled={checking} onClick={onRefresh}>{checking ? "Проверяем статус…" : "Проверить статус заявки"}</button>

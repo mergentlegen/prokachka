@@ -36,12 +36,23 @@ export async function cachedMentorList(viewerId: string, teamId: string, load: (
     if (entry.loading) return entry.loading;
   }
   const fresh: Entry = { teamId, at: now };
-  const loading = load().then((result) => {
-    if ("data" in result && state.entries.get(viewerId) === fresh) fresh.rows = result.data;
-    else if (state.entries.get(viewerId) === fresh) state.entries.delete(viewerId);
-    fresh.loading = undefined;
-    return result;
-  });
+  // A failed read (an error answer or a thrown one) is forgotten at once: the next request asks the database again
+  // instead of getting the same failure until the team changes.
+  const loading = (async () => {
+    try {
+      const result = await load();
+      if (state.entries.get(viewerId) === fresh) {
+        if ("data" in result) fresh.rows = result.data;
+        else state.entries.delete(viewerId);
+      }
+      return result;
+    } catch (error) {
+      if (state.entries.get(viewerId) === fresh) state.entries.delete(viewerId);
+      throw error;
+    } finally {
+      fresh.loading = undefined;
+    }
+  })();
   fresh.loading = loading;
   state.entries.set(viewerId, fresh);
   return loading;

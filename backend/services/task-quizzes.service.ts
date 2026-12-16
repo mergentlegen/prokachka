@@ -28,11 +28,12 @@ async function loadQuiz(taskId: string): Promise<LoadedQuiz> {
 }
 
 /** How many questions each task has; the card shows it and the answer button changes. */
-export async function taskQuizSummaries(taskIds: string[]) {
+/** null: the database did not answer — not «these tasks have no test». */
+export async function taskQuizSummaries(taskIds: string[]): Promise<Map<string, { questions: number }> | null> {
   const supabase = getSupabaseAdmin();
   if (!supabase || !taskIds.length) return new Map<string, { questions: number }>();
   const result = await supabase.from("task_quizzes").select("task_id,questions").in("task_id", taskIds);
-  if (result.error) return new Map<string, { questions: number }>();
+  if (result.error) return null;
   return new Map((result.data || []).map((row) => [String(row.task_id), { questions: Array.isArray(row.questions) ? row.questions.length : 0 }]));
 }
 

@@ -4,7 +4,7 @@ import { failure, ok } from "@/backend/http/api-response";
 import { isUuid } from "@/backend/http/security";
 import { deleteUser, findUsers, previewUserDeletion, saveUser, updateUserAccess } from "@/backend/services/users.service";
 import { getCurrentUser } from "@/backend/http/current-user";
-import { descendants, findTeamNetwork } from "@/backend/services/network.service";
+import { descendants, findTeamNetwork, hideLogins } from "@/backend/services/network.service";
 import { scheduleTelegramDelivery } from "@/backend/services/telegram-notifications.service";
 import { withAvatarUrls } from "@/backend/services/avatar-urls.service";
 import { auditRecord, auditUser, recordAudit } from "@/backend/services/audit-log.service";
@@ -18,7 +18,7 @@ export async function listUsers(request: Request) {
     if ("unavailable" in network) return failure("База данных не настроена.", 503);
     if ("error" in network) return failure("Не удалось загрузить участников.");
     const allowed = descendants(network.data, currentUser.id, true);
-    return ok({ users: await withAvatarUrls(network.data.filter((row) => allowed.has(String(row.id)))) });
+    return ok({ users: hideLogins(await withAvatarUrls(network.data.filter((row) => allowed.has(String(row.id)))), currentUser) });
   }
   const result = await findUsers({
     teamId: currentUser.role === "ceo" ? undefined : currentUser.teamId,

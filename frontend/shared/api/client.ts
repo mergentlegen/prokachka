@@ -45,6 +45,19 @@ export function refreshAuthSession(): Promise<AuthUser> {
   sessionRequest = { epoch, promise };
   return promise;
 }
+/**
+ * Ends the session on the server: the session cookie can only be removed by its answer. false when the server
+ * could not be reached — the person is still signed in on this device and must be told, not sent to the start page.
+ */
+export async function signOut(): Promise<boolean> {
+  try {
+    const response = await authFetch("/api/auth/logout", { method: "POST" });
+    if (!response.ok) return false;
+  } catch { return false; }
+  clearDevSession();
+  return true;
+}
+export const SIGN_OUT_FAILED = "Не удалось выйти из аккаунта: нет связи с сервером. Проверьте интернет и попробуйте ещё раз.";
 export class ApiError extends Error {
   constructor(message: string, public status: number) { super(message); }
 }
@@ -63,7 +76,7 @@ export async function request<T>(input: RequestInfo | URL, init?: RequestInit): 
         dataCache.activate("");
         window.dispatchEvent(new CustomEvent(localChangeEvent, { detail: ["session"] }));
       }
-      throw new ApiError(typeof body.message === "string" ? body.message : "API request failed", response.status);
+      throw new ApiError(typeof body.message === "string" ? body.message : response.status >= 500 ? "Сервер временно недоступен. Попробуйте ещё раз через минуту." : "Не удалось выполнить запрос.", response.status);
     }
     return body as T;
   };

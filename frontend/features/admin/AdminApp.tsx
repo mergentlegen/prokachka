@@ -6,7 +6,7 @@ import { SectionBoundary } from "@/frontend/shared/SectionBoundary";
 import { userScope } from "@/shared/domain/live-updates";
 import type { FormEvent } from "react";
 import { AuthScreen } from "@/frontend/features/auth/AuthScreen";
-import { ApiError, authFetch, clearDevSession, createTelegramLink, deleteTaskAttachment, loadTelegramLinkStatus, refreshAuthSession, request, taskAttachmentUrl, uploadTaskAttachment } from "@/frontend/shared/api/client";
+import { ApiError, authFetch, createTelegramLink, deleteTaskAttachment, loadTelegramLinkStatus, refreshAuthSession, request, taskAttachmentUrl, uploadTaskAttachment, SIGN_OUT_FAILED, signOut } from "@/frontend/shared/api/client";
 import { addProgramStep, createAdminTask, loadSubmissionTexts, deleteAdminTask, recordMentorCompletion, reviewAdminSubmission, updateAdminTask } from "@/frontend/shared/api/admin-client";
 import { reviewTeamJoinRequest } from "@/frontend/shared/api/team-client";
 import { Avatar } from "@/frontend/shared/Avatar";
@@ -224,8 +224,7 @@ export function AdminApp() {
   const pendingRequests = requests.filter((request) => request.status === "pending");
 
   async function logout() {
-    clearDevSession();
-    await authFetch("/api/auth/logout", { method: "POST" }).catch(() => undefined);
+    if (!await signOut()) { setToast(SIGN_OUT_FAILED); return; }
     window.location.href = "/";
   }
 

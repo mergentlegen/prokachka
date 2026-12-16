@@ -25,13 +25,14 @@ export async function createTeamRequest(request: Request) {
   try {
     const body = await readLimitedJson(request);
     if (!isUuid(body.teamId)) return failure("Некорректная команда.", 400);
-    const inviteToken = body.inviteToken === undefined ? undefined : String(body.inviteToken);
-    if (inviteToken && (inviteToken.length < 20 || inviteToken.length > 128 || !/^[A-Za-z0-9_-]+$/.test(inviteToken))) return failure("Некорректная ссылка приглашения.", 400);
-    const result = await createJoinRequest(user.id, body.teamId, inviteToken);
+    const rawToken = body.inviteToken === undefined || body.inviteToken === null ? "" : String(body.inviteToken);
+    // A damaged link is not a reason to refuse the request: it is sent without the inviter (see createJoinRequest).
+    const wellFormed = rawToken.length >= 20 && rawToken.length <= 128 && /^[A-Za-z0-9_-]+$/.test(rawToken);
+    const result = await createJoinRequest(user.id, body.teamId, wellFormed ? rawToken : undefined);
     if ("unavailable" in result) return failure("База данных не настроена.", 503);
     if ("validationError" in result) return failure(result.validationError || "Заявка не может быть обработана.", 400);
     if (result.error) return databaseFailure(result.error, "Не удалось отправить заявку.");
-    return ok({ request: result.data }, 201);
+    return ok({ request: result.data, inviteIgnored: result.inviteIgnored || (rawToken !== "" && !wellFormed) }, 201);
   } catch (error) { return requestBodyFailure(error) || failure("Некорректные данные.", 400); }
 }
 

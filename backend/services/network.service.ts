@@ -94,7 +94,7 @@ export async function getNetworkForViewer(user: AuthUser) {
   const allowed = user.role === "ceo" || user.role === "admin"
     ? new Set(result.data.map((row) => String(row.id)))
     : descendants(result.data, user.id, true);
-  const users = (await withAvatarUrls(result.data.filter((row) => allowed.has(String(row.id))))).map(mapNetworkUser);
+  const users = hideLogins((await withAvatarUrls(result.data.filter((row) => allowed.has(String(row.id))))).map(mapNetworkUser), user);
   return { data: users.map((row) => ({ ...row, ...stats?.get(row.id) })) };
 }
 
@@ -226,6 +226,13 @@ export function canReviewNetwork(rows: NetworkUserRow[], reviewerId: string, tar
   if (reviewerId === targetUserId) return false;
   if (role === "ceo" || role === "admin") return true;
   return descendants(rows, reviewerId, false).has(targetUserId);
+}
+
+/** The account login is an email for everyone. A participant gets only their own; a team's mentors (admin, reviewers)
+ * and the CEO see the logins of the people they work with. Used by every list of people sent to the site. */
+export function hideLogins<T extends { id?: unknown; login?: unknown }>(rows: T[], viewer: { id: string; role: string; canReview?: boolean }) {
+  const mentor = viewer.role === "ceo" || viewer.role === "admin" || Boolean(viewer.canReview);
+  return mentor ? rows : rows.map((row) => String(row.id) === viewer.id ? row : { ...row, login: undefined });
 }
 
 export function mapNetworkUser(row: NetworkUserRow) {

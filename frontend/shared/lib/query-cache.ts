@@ -3,6 +3,9 @@ export class ScopeChangedError extends Error {
   constructor() { super("Account scope changed"); }
 }
 
+/** One read asks the server at most this many times in a row. */
+export const MAX_FETCHES = 3;
+
 // Memory only: never persist private API responses across logins or browser sessions.
 export class QueryCache {
   private entries = new Map<string, Entry>();
@@ -27,14 +30,16 @@ export class QueryCache {
     const epoch = this.epoch;
     const current = entry;
     const pending = (async () => {
-      // An invalidation during a request cannot reintroduce the old response.
-      for (;;) {
+      // An invalidation during a request cannot reintroduce the old response: ask again, but at most
+      // MAX_FETCHES times — when the data keeps changing, show the newest answer and let the next read refresh it.
+      for (let fetches = 1; ; fetches++) {
         const version = current.version;
         const data = await fetcher();
         if (epoch !== this.epoch) throw new ScopeChangedError();
-        if (version !== current.version) continue;
+        const stale = version !== current.version;
+        if (stale && fetches < MAX_FETCHES) continue;
         current.data = data;
-        current.expires = this.now() + this.ttlMs;
+        current.expires = stale ? 0 : this.now() + this.ttlMs;
         return data;
       }
     })();

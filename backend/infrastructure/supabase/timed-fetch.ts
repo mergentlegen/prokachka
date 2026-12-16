@@ -45,11 +45,25 @@ function logFailedResponse(response: Response, step: string, method: string) {
   }).catch(() => undefined);
 }
 
+/**
+ * How long one request to the database may take. The slowest normal query takes under 4 s; without a limit a request
+ * hung for 10–80 s during the 2 December outage, and the person saw a spinner instead of an error.
+ */
+export const DATABASE_TIMEOUT_MS = 20_000;
+/** Files (photos, PDFs) go through Storage and may take longer on a slow connection. */
+export const STORAGE_TIMEOUT_MS = 120_000;
+
+/** The limit for one request: Storage gets the longer one. */
+export function requestTimeout(url: string, timeoutMs: number, storageTimeoutMs = timeoutMs) {
+  return new URL(url).pathname.startsWith("/storage/") ? storageTimeoutMs : timeoutMs;
+}
+
 /** fetch for the Supabase clients: kept-alive connections, optional timeout, log lines for slow and failed requests. */
-export function timedFetch(timeoutMs?: number): typeof fetch {
+export function timedFetch(timeoutMs?: number, storageTimeoutMs?: number): typeof fetch {
   return async (input, init) => {
-    const signal = timeoutMs ? (init?.signal ? AbortSignal.any([init.signal, AbortSignal.timeout(timeoutMs)]) : AbortSignal.timeout(timeoutMs)) : init?.signal;
     const url = typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
+    const limit = timeoutMs ? requestTimeout(url, timeoutMs, storageTimeoutMs) : 0;
+    const signal = limit ? (init?.signal ? AbortSignal.any([init.signal, AbortSignal.timeout(limit)]) : AbortSignal.timeout(limit)) : init?.signal;
     const method = init?.method || "GET";
     const started = performance.now();
     let status = 0;

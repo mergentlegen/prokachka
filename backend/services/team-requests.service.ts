@@ -48,19 +48,25 @@ export async function createJoinRequest(userId: string, teamId: string, inviteTo
   if (team.error) return { validationError: "Команда недоступна." };
   let invitedByUserId: string | undefined;
   let invitationId: string | undefined;
+  // A dead or damaged link (a character lost when it was copied) must not stop the person from joining: the request
+  // goes without the inviter, as if the team had been chosen by hand, and the page says so. A database error is not a
+  // dead link: it is reported, so the person tries again and keeps the inviter.
+  let inviteIgnored = false;
   if (inviteToken) {
     const invitation = await findInvitationByToken(inviteToken);
     if ("unavailable" in invitation) return { unavailable: true as const };
     if ("error" in invitation) return { error: invitation.error };
-    if ("validationError" in invitation) return { validationError: invitation.validationError };
-    if (String(invitation.data.team_id) !== teamId) return { validationError: "Ссылка приглашения относится к другой команде." };
-    invitedByUserId = String(invitation.data.inviter_user_id);
-    invitationId = String(invitation.data.id);
+    if ("validationError" in invitation) inviteIgnored = true;
+    else if (String(invitation.data.team_id) !== teamId) return { validationError: "Ссылка приглашения относится к другой команде. Выберите команду из приглашения или попросите новую ссылку." };
+    else {
+      invitedByUserId = String(invitation.data.inviter_user_id);
+      invitationId = String(invitation.data.id);
+    }
   }
   const result = await supabase.from("team_join_requests").insert({ user_id: userId, team_id: teamId, invited_by_user_id: invitedByUserId || null, invitation_id: invitationId || null }).select().single();
   // One pending request per person (team_join_requests_one_pending_idx): a second one is a repeat, not a failure.
   if (result.error?.code === "23505") return { validationError: "Заявка уже отправлена. Дождись ответа наставника." };
-  return result.error ? { error: result.error } : { data: result.data };
+  return result.error ? { error: result.error } : { data: result.data, inviteIgnored };
 }
 
 export async function reviewJoinRequest(id: string, status: "approved" | "rejected", actor: AuthUser) {

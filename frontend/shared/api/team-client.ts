@@ -23,8 +23,8 @@ export async function loadTeamSelection() {
 }
 
 export async function submitTeamJoinRequest(teamId: string, inviteToken?: string) {
-  const response = await request<ApiResponse<{ request: ApiRow }>>("/api/team-requests", { method: "POST", body: JSON.stringify({ teamId, inviteToken }) });
-  return mapRequest(response.request);
+  const response = await request<ApiResponse<{ request: ApiRow; inviteIgnored?: boolean }>>("/api/team-requests", { method: "POST", body: JSON.stringify({ teamId, inviteToken }) });
+  return { request: mapRequest(response.request), inviteIgnored: response.inviteIgnored === true };
 }
 
 export async function loadTeamRequests() {
