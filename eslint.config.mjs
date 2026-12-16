@@ -13,6 +13,7 @@ export default defineConfig([
     files: [
       "frontend/features/admin/{AdminApp,NetworkPanel}.tsx",
       "frontend/features/admin/use-admin-data.ts",
+      "frontend/features/admin/use-review-actions.tsx",
       "frontend/features/teams/TeamSelectionScreen.tsx",
       "frontend/features/member/TaskCard.tsx",
     ],

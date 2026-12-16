@@ -129,7 +129,7 @@ test('drafts are kept in this browser; a copy of a task or step is one tap away'
   assert.match(read('frontend/features/admin/AdminTasksView.tsx'), /label: "Создать копию"/);
   assert.match(read('frontend/features/admin/ProgramsPanel.tsx'), /label: "Создать копию"/);
   assert.match(read('frontend/features/admin/ProgramEditorModal.tsx'), /label: "Создать копию"/);
-  const app = read('frontend/features/admin/AdminApp.tsx');
+  const app = read('frontend/features/admin/use-task-editor.tsx');
   assert.match(app, /A copy keeps the deadline only while it is still ahead/);
   assert.match(app, /freshQuestions\(questions\)/, 'copied questions get new ids');
 });

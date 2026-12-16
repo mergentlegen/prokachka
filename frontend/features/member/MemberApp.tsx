@@ -10,7 +10,6 @@ import { FeedbackPanel } from "@/frontend/features/feedback/FeedbackPanel";
 import { compareTaskFeed } from "@/shared/domain/task-feed-order";
 import { Avatar } from "@/frontend/shared/Avatar";
 import { MemberProfile } from "./MemberProfile";
-import { unlinkTelegram } from "@/frontend/shared/api/profile-client";
 import { Toast } from "@/frontend/shared/Toast";
 import { MemberNetwork } from "@/frontend/features/member/MemberNetwork";
 import { HomeOverview } from "./HomeOverview";
@@ -34,8 +33,9 @@ import { AuthScreen } from "@/frontend/features/auth/AuthScreen";
 import { WelcomeVideoGate } from "@/frontend/features/member/WelcomeVideoGate";
 import { TeamSelectionScreen } from "@/frontend/features/teams/TeamSelectionScreen";
 import { formatMiles } from "@/frontend/shared/lib/format";
-import { ApiError, createMemberSubmission, createTelegramLink, loadTelegramLinkStatus, mapAuthUserToUser, refreshAuthSession, request } from "@/frontend/shared/api/client";
+import { ApiError, createMemberSubmission, mapAuthUserToUser, refreshAuthSession, request } from "@/frontend/shared/api/client";
 import { TelegramConnect } from "@/frontend/features/telegram/TelegramConnect";
+import { useTelegramLink } from "@/frontend/features/telegram/use-telegram-link";
 import { AnnouncementsBlock } from "@/frontend/features/announcements/AnnouncementsBlock";
 import { createNetworkInvitation } from "@/frontend/shared/api/network-client";
 import type { AuthUser, Submission, Task, User } from "@/shared/domain/types";
@@ -117,7 +117,6 @@ export function MemberApp() {
   const [toast, setToast] = useState("");
   const [showLogin, setShowLogin] = useState(false);
   const [now, setClock] = useState(() => Date.now());
-  const [telegramBusy, setTelegramBusy] = useState(false);
   const [inviteBusy, setInviteBusy] = useState(false);
   const [inviteUrl, setInviteUrl] = useState("");
 
@@ -260,51 +259,8 @@ export function MemberApp() {
     void refreshData();
   }
 
-  async function linkTelegram() {
-    if (!user) return;
-    setTelegramBusy(true);
-    try {
-      const result = await createTelegramLink();
-      if (result.linked) {
-        setUser({ ...user, telegramId: result.telegramId });
-        setToast("Telegram уже привязан к этому аккаунту.");
-      } else if (result.url) {
-        window.location.assign(result.url);
-      }
-    } catch {
-      setToast("Не удалось создать ссылку Telegram. Попробуйте ещё раз.");
-    } finally {
-      setTelegramBusy(false);
-    }
-  }
-
-  async function unlinkMemberTelegram() {
-    if (!user) return;
-    setTelegramBusy(true);
-    try {
-      await unlinkTelegram();
-      setUser({ ...user, telegramId: undefined });
-      setToast("Telegram отвязан. Чтобы снова получать уведомления, привяжи его заново.");
-    } catch (error) {
-      setToast(error instanceof Error ? error.message : "Не удалось отвязать Telegram.");
-    } finally {
-      setTelegramBusy(false);
-    }
-  }
-
-  async function checkTelegram(silent = false) {
-    if (!user) return;
-    setTelegramBusy(true);
-    try {
-      const result = await loadTelegramLinkStatus();
-      setUser({ ...user, telegramId: result.telegramId });
-      if (!silent) setToast(result.linked ? "Telegram привязан. Можно отправлять работы." : "Telegram пока не привязан.");
-    } catch {
-      setToast("Не удалось проверить привязку Telegram.");
-    } finally {
-      setTelegramBusy(false);
-    }
-  }
+  const telegram = useTelegramLink({ user, setUser, onNotice: setToast,
+    texts: { linked: "Telegram привязан. Можно отправлять работы.", unlinked: "Telegram отвязан. Чтобы снова получать уведомления, привяжи его заново." } });
 
   async function createInviteLink() {
     if (!user || !user.teamId) return;
@@ -351,9 +307,9 @@ export function MemberApp() {
         {visibleTasks.length === 0 ? <EmptyState text="Пока нет активных заданий." /> : <div className="task-list">{shownTasks.map((task) => {
       const latest = store.submissions.filter((submission) => submission.userId === user.id && submission.taskId === task.id).sort((a, b) => b.submittedAt.localeCompare(a.submittedAt))[0];
       return <TaskCard key={task.id} task={task} submission={latest} onSubmit={submitTask} onFeedback={openFeedback} onInteractiveComplete={completeInteractive} onInteractiveProgress={() => void refreshData()} />;
-    })}</div>}</>}</>}<TelegramConnect telegramId={user.telegramId} busy={telegramBusy} onLink={linkTelegram} onRefresh={checkTelegram} /></div></section><aside className="side-column member-section member-section-ranking"><RankingBoard ranking={ranking} metric={ratingType} onMetric={setRatingType} userId={user.id} /></aside></SectionBoundary></div></div></div>
+    })}</div>}</>}</>}<TelegramConnect telegramId={user.telegramId} busy={telegram.busy} onLink={telegram.link} onRefresh={telegram.check} /></div></section><aside className="side-column member-section member-section-ranking"><RankingBoard ranking={ranking} metric={ratingType} onMetric={setRatingType} userId={user.id} /></aside></SectionBoundary></div></div></div>
     <MemberBottomNav tab={tab} onChange={navigate} feedbackUnread={feedbackUnread} />
-    {tab === "profile" && <MemberProfile loading={dataLoading} error={dataError} onRetry={() => void refreshData()} user={user} store={store} rank={currentRank} level={memberLevel} points={currentPoints} stars={store.starAwards.filter((award) => award.userId === user.id).reduce((sum, award) => sum + award.stars, 0)} telegramBusy={telegramBusy} onLinkTelegram={linkTelegram} onRefreshTelegram={checkTelegram} inviteUrl={inviteUrl} inviteBusy={inviteBusy} onCreateInvite={createInviteLink} onCopyInvite={copyInviteLink} onProfileSaved={(updated) => { setUser(mapAuthUserToUser(updated)); setToast("Профиль обновлён."); void refreshData(); }} onNotice={setToast} onOpenDone={openDoneTasks} onOpenRanking={() => navigate("ranking")} onUnlinkTelegram={unlinkMemberTelegram} onClose={closeProfile} onLogout={logout} />}
+    {tab === "profile" && <MemberProfile loading={dataLoading} error={dataError} onRetry={() => void refreshData()} user={user} store={store} rank={currentRank} level={memberLevel} points={currentPoints} stars={store.starAwards.filter((award) => award.userId === user.id).reduce((sum, award) => sum + award.stars, 0)} telegramBusy={telegram.busy} onLinkTelegram={telegram.link} onRefreshTelegram={telegram.check} inviteUrl={inviteUrl} inviteBusy={inviteBusy} onCreateInvite={createInviteLink} onCopyInvite={copyInviteLink} onProfileSaved={(updated) => { setUser(mapAuthUserToUser(updated)); setToast("Профиль обновлён."); void refreshData(); }} onNotice={setToast} onOpenDone={openDoneTasks} onOpenRanking={() => navigate("ranking")} onUnlinkTelegram={telegram.unlink} onClose={closeProfile} onLogout={logout} />}
     {showLogin && <div className="modal-backdrop" onClick={() => setShowLogin(false)}><div className="simple-modal" onClick={(event) => event.stopPropagation()}><button className="modal-close" onClick={() => setShowLogin(false)}>×</button><p className="eyebrow">Нужна идентификация</p><h2>Сначала представься</h2><p>Войди или создай аккаунт, чтобы отправить работу.</p><button className="primary-button full" onClick={() => { setShowLogin(false); window.scrollTo({ top: 0, behavior: "smooth" }); }}>Перейти ко входу</button></div></div>}
     {toast && <Toast message={toast} onClose={() => setToast("")} />}<PullToRefresh onRefresh={refreshAll} /><CelebrationWatcher userId={user.id} submissions={store.submissions} rank={currentRank} />
     {quizResult && <QuizResultPopup result={quizResult.result} onClose={() => { setQuizResult(null); void refreshData(); }}
