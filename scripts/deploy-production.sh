@@ -108,10 +108,25 @@ candidate_pid=$!
 kill -0 "$candidate_pid" # Do not accept a response from a different process on this port.
 stop_candidate
 
-# Keep the last hashed assets available to browsers with an already-open page.
-if [[ -n "$previous" && -d "$previous/.next/static" ]]; then
-  cp -an "$previous/.next/static/." "$release_dir/.next/static/"
-fi
+# Browsers with a page already open still ask for the previous version's hashed files, so they are carried over:
+# only that version's OWN files, listed when it was deployed. Copying its whole folder dragged along every older
+# version too (about 80 MB each, 900 MB by December 2026).
+carry_previous_static() {
+  local from="$1" to="$2"
+  if [[ -d "$to/.next/static" ]]; then
+    (cd "$to/.next/static" && find . -type f -print0) > "$to/.next/static-own.list"
+  fi
+  [[ -n "$from" && -d "$from/.next/static" ]] || return 0
+  mkdir -p "$to/.next/static"
+  if [[ -f "$from/.next/static-own.list" ]]; then
+    (cd "$from/.next/static" && xargs -0 -r cp -an --parents -t "$to/.next/static/" < "$from/.next/static-own.list") \
+      || echo 'Some files of the previous version were not carried over' >&2
+  else
+    # A version deployed before these lists existed: everything is carried once, the next deploy drops the rest.
+    cp -an "$from/.next/static/." "$to/.next/static/"
+  fi
+}
+carry_previous_static "$previous" "$release_dir"
 switched=1
 activate "$release_dir"
 restart

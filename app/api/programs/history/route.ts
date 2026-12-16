@@ -1,5 +1,6 @@
 import { listProgramHistory } from "@/backend/controllers/programs.controller";
+import { route } from "@/backend/http/route";
 
-export async function GET(request: Request) {
+export const GET = route(async function GET(request: Request) {
   return listProgramHistory(request);
-}
+});

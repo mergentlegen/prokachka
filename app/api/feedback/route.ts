@@ -1,2 +1,3 @@
 import { feedbackList } from "@/backend/controllers/feedback.controller";
-export const GET = feedbackList;
+import { route } from "@/backend/http/route";
+export const GET = route(feedbackList);

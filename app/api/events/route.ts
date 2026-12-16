@@ -4,11 +4,12 @@ import { liveEvents, trackLiveStream } from "@/backend/services/live-events.serv
 import { topicsForViewer } from "@/shared/domain/live-updates";
 import { acquireLiveConnection } from "@/backend/http/connection-limit";
 import { enforceRequestSecurity } from "@/backend/http/security";
+import { route } from "@/backend/http/route";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
-export async function GET(request: Request) {
+export const GET = route(async function GET(request: Request) {
   if (request.headers.get("sec-fetch-site") === "cross-site") return new Response(null, { status: 403 });
   const blocked = enforceRequestSecurity(request, "live-connect", { max: 300 });
   if (blocked) return blocked;
@@ -69,4 +70,4 @@ export async function GET(request: Request) {
     "Cache-Control": "private, no-cache, no-store, no-transform",
     "X-Accel-Buffering": "no",
   } });
-}
+});

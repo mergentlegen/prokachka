@@ -1,3 +1,4 @@
 import { listRanking } from "@/backend/controllers/ranking.controller";
+import { route } from "@/backend/http/route";
 
-export async function GET(request: Request) { return listRanking(request); }
+export const GET = route(async function GET(request: Request) { return listRanking(request); });

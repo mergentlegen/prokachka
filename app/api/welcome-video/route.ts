@@ -1,2 +1,3 @@
 import { readWelcomeVideo } from "@/backend/controllers/welcome-video.controller";
-export const GET = readWelcomeVideo;
+import { route } from "@/backend/http/route";
+export const GET = route(readWelcomeVideo);

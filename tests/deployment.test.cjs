@@ -128,6 +128,17 @@ async function scenario(t, mode, options = {}) {
     fs.utimesSync(path.join(root, 'incoming', id + '.tar.gz'), old, old);
     stale.push(id);
   }
+  if (options.static) {
+    // The running version: its own file, one it carried from an older version, and (optionally) the list of its own.
+    const files = { 'chunks/old.js': 'old', 'chunks/older.js': 'older', 'media/old font.woff2': 'old' };
+    for (const [file, body] of Object.entries(files)) {
+      fs.mkdirSync(path.dirname(path.join(previous, '.next/static', file)), { recursive: true });
+      fs.writeFileSync(path.join(previous, '.next/static', file), body);
+    }
+    if (options.static === 'listed') fs.writeFileSync(path.join(previous, '.next/static-own.list'), './chunks/old.js\0./media/old font.woff2\0');
+    fs.mkdirSync(path.join(source, '.next/static/chunks'), { recursive: true });
+    fs.writeFileSync(path.join(source, '.next/static/chunks/new.js'), 'new');
+  }
   const legacy = path.join(temp, 'legacy');
   if (options.legacy) {
     fs.mkdirSync(path.join(legacy, '.next'), { recursive: true });
@@ -189,6 +200,18 @@ test('successful deploy keeps only the newest five releases and archives', linux
   const archives = fs.readdirSync(path.join(state.root, 'incoming'));
   assert.equal(archives.length, 5);
   assert.ok(archives.includes(newId + '.tar.gz'));
+});
+test('deploy carries over only the previous version\'s own files, so old versions do not pile up', linuxOnly, async (t) => {
+  const listed = await scenario(t, 'success', { static: 'listed' });
+  assert.equal(listed.result.code, 0, listed.result.stderr);
+  const files = (release) => execFileSync('find', ['.', '-type', 'f'], { cwd: path.join(release, '.next/static'), encoding: 'utf8' }).split('\n').filter(Boolean).sort();
+  const release = path.join(listed.root, 'releases', newId);
+  assert.deepEqual(files(release), ['./chunks/new.js', './chunks/old.js', './media/old font.woff2']);
+  assert.equal(fs.readFileSync(path.join(release, '.next/static-own.list'), 'utf8'), './chunks/new.js\0', 'the new version lists only its own files');
+  // A running version from before the lists: everything is carried once.
+  const unlisted = await scenario(t, 'success', { static: 'unlisted' });
+  assert.equal(unlisted.result.code, 0, unlisted.result.stderr);
+  assert.deepEqual(files(path.join(unlisted.root, 'releases', newId)), ['./chunks/new.js', './chunks/old.js', './chunks/older.js', './media/old font.woff2']);
 });
 test('failed candidate leaves the running release and service untouched', linuxOnly, async (t) => {
   const state = await scenario(t, 'preflight_fail');
