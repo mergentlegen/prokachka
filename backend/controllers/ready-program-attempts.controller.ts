@@ -12,21 +12,8 @@ import { participationRulesAction } from "@/backend/services/participation-rules
 import { finalVoyageAction, type FinalVoyageOperation } from "@/backend/services/final-voyage.service";
 import { FINAL_VOYAGE_DREAM_LIMIT, FINAL_VOYAGE_STEPS } from "@/shared/domain/final-voyage";
 import { objectionTrainerAction, type TrainerKind, type TrainerOperation } from "@/backend/services/objection-trainer.service";
-import { PODUMAYU_TRAINER } from "@/shared/domain/podumayu";
-import { DOROGO_TRAINER } from "@/shared/domain/dorogo";
-import { PIRAMIDA_TRAINER } from "@/shared/domain/piramida";
-import { GARANTII_TRAINER } from "@/shared/domain/garantii";
-import { BALLY_TRAINER } from "@/shared/domain/bally";
-import { DESHEVLE_TRAINER } from "@/shared/domain/deshevle";
-import { STRAH_TRAINER } from "@/shared/domain/strah";
-import { VREMYA_TRAINER } from "@/shared/domain/vremya";
-import { SEMYA_TRAINER } from "@/shared/domain/semya";
-import { SETEVOY_TRAINER } from "@/shared/domain/setevoy";
-import { NEPOLUCHITSYA_TRAINER } from "@/shared/domain/nepoluchitsya";
-import { ZARABOTOK_TRAINER } from "@/shared/domain/zarabotok";
-import { BIZNES_TRAINER } from "@/shared/domain/biznes";
-import { KOMPANIYA_TRAINER } from "@/shared/domain/kompaniya";
-import { KAVERZNYE_TRAINER } from "@/shared/domain/kaverznye";
+import { OBJECTION_TRAINERS } from "@/shared/domain/objection-trainers";
+import { isObjectionTrainerKind } from "@/shared/domain/game-registry";
 import { CABINET_TRAINERS, cabinetTrainerAction, isCabinetTrainerKind, type CabinetTrainerOperation } from "@/backend/services/cabinet-trainer.service";
 import { advanceReadyProgramAttempt, answerReadyProgramAttempt, completeReadyProgramAttempt, restartReadyProgramQuizAttempt, saveCompanyStory, startReadyProgramAttempt, type ReadyAttemptAction } from "@/backend/services/ready-programs.service";
 
@@ -94,9 +81,9 @@ export async function postReadyProgramAttempt(request: Request, taskId: string) 
       if ("error" in result) return databaseFailure(result.error, "Не удалось сохранить игру. Попробуйте ещё раз.");
       return ok({ attempt: result.data });
     }
-    if (action === "podumayu" || action === "dorogo" || action === "piramida" || action === "garantii" || action === "bally" || action === "deshevle" || action === "strah" || action === "vremya" || action === "semya" || action === "setevoy" || action === "nepoluchitsya" || action === "zarabotok" || action === "biznes" || action === "kompaniya" || action === "kaverznye") {
-      // Objection trainers («Я подумаю», «Дорого», «Это пирамида», «Кто гарантирует?», «Баллы»): the current round, an option 0–3, or a phrase of the sorting round with «помогает» / «вредит».
-      const trainer = { podumayu: PODUMAYU_TRAINER, dorogo: DOROGO_TRAINER, piramida: PIRAMIDA_TRAINER, garantii: GARANTII_TRAINER, bally: BALLY_TRAINER, deshevle: DESHEVLE_TRAINER, strah: STRAH_TRAINER, vremya: VREMYA_TRAINER, semya: SEMYA_TRAINER, setevoy: SETEVOY_TRAINER, nepoluchitsya: NEPOLUCHITSYA_TRAINER, zarabotok: ZARABOTOK_TRAINER, biznes: BIZNES_TRAINER, kompaniya: KOMPANIYA_TRAINER, kaverznye: KAVERZNYE_TRAINER }[action];
+    if (isObjectionTrainerKind(action)) {
+      // Objection trainers (every key of OBJECTION_TRAINER_KINDS): the current round, an option 0–3, or a phrase of the sorting round with «помогает» / «вредит».
+      const trainer = OBJECTION_TRAINERS[action];
       const sort = trainer.rounds[trainer.sortStep];
       const phrases = sort?.kind === "sort" ? sort.phrases.length : 0;
       const payload = body.payload as { answer?: unknown; item?: unknown; good?: unknown } | undefined;

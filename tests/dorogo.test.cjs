@@ -35,7 +35,7 @@ test('«Дорого»: the rounds, the game list and the database agree; texts 
   assert.equal(load('shared/domain/types.ts').isTaskInteractiveKind('dorogo'), true);
   assert.match(read('supabase/bootstrap.sql'), /\\ir 20261126-program-queue\.sql\r?\n\\ir 20261127-dorogo\.sql\r?\n/);
   assert.match(read('.github/workflows/check.yml'), /tests\/program-queue\.sql\r?\n\s+psql -X -v ON_ERROR_STOP=1 -f supabase\/20261127-dorogo\.sql\r?\n\s+psql -X -v ON_ERROR_STOP=1 -f tests\/dorogo\.sql/);
-  assert.match(read('frontend/features/member/TaskCard.tsx'), /interactiveKind === "dorogo" && <ObjectionTrainer trainer=\{DOROGO_TRAINER\} taskId=\{task\.id\} onCompleted=\{onInteractiveComplete\} \/>/);
+  assert.match(read('frontend/features/member/game-screens.tsx'), /\n  ("?)dorogo\1: trainer\(\(\) => import\("@\/shared\/domain\/dorogo"\)\.then\(\(m\) => m\.DOROGO_TRAINER\)\),/);
   const text = read('shared/domain/dorogo.ts');
   assert.doesNotMatch(text, /не уверен[^а-я(]|[Пп]роверил|Узнал причину|Не выдумал|ты уже получил/, 'texts are not written to a man only');
   assert.doesNotMatch(text, /t\.me\/|INCRUISES_PROKACHKA_BOT/, 'the voice goes through the site, not a bare bot link');

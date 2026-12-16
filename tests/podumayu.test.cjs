@@ -31,7 +31,7 @@ test('«Я подумаю»: the rounds, the game list and the database agree; t
   assert.equal(load('shared/domain/types.ts').isTaskInteractiveKind('podumayu'), true);
   assert.match(read('supabase/bootstrap.sql'), /\\ir 20261125-podumayu\.sql\r?\n/);
   assert.match(read('.github/workflows/check.yml'), /20261125-podumayu\.sql\r?\n\s+psql -X -v ON_ERROR_STOP=1 -f tests\/podumayu\.sql/);
-  assert.match(read('frontend/features/member/TaskCard.tsx'), /interactiveKind === "podumayu" && <ObjectionTrainer trainer=\{PODUMAYU_TRAINER\} taskId=\{task\.id\} onCompleted=\{onInteractiveComplete\} \/>/);
+  assert.match(read('frontend/features/member/game-screens.tsx'), /\n  ("?)podumayu\1: trainer\(\(\) => import\("@\/shared\/domain\/podumayu"\)\.then\(\(m\) => m\.PODUMAYU_TRAINER\)\),/);
   const text = read('shared/domain/podumayu.ts') + read('frontend/features/member/ObjectionTrainer.tsx');
   assert.doesNotMatch(text, /[Оо]тпустил |[Пп]олучил |[Пп]ринял<|Узнал причину<|Назначил |объяснял час/, 'feedback is not written to a man only');
   assert.doesNotMatch(text, /t\.me\/|INCRUISES_PROKACHKA_BOT/, 'the voice goes through the site, not a bare bot link');

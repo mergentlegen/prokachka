@@ -5,6 +5,7 @@ const React = require('react');
 const { renderToStaticMarkup } = require('react-dom/server');
 const loadTs = require('./helpers/load-ts.cjs');
 const hookHarness = require('./helpers/hook-harness.cjs');
+const syncGameScreens = require('./helpers/sync-game-screens.cjs');
 
 // Levels before level 2 opens: the archive of an earlier level can be read whole, a returned work can be sent again,
 // players see what waits on level 2, mentors filter by level and choose the level of a ready game.
@@ -134,30 +135,32 @@ test('archive card: a passed game opens with its material, an unplayed one is no
   assert.match(unplayed, /Архив · только просмотр/);
 });
 
-test('archive game modal: a passed game runs its result screen, an unplayed one offers only the material', () => {
+test('archive game modal: a passed game runs its result screen, an unplayed one offers only the material', async () => {
   const stub = (name) => function Stub() { return React.createElement('div', null, 'ИГРА ' + name); };
   const games = Object.fromEntries(['DreamPlanGame', 'StarterRulesGame', 'HeartSurvey', 'CompanyVoyageGame', 'CaptainCruiseGame', 'CountYourDreamGame', 'DreamRouteGame', 'FirstYearGame', 'SafetyWatchGame']
     .map((name) => [name, { [name]: stub(name) }]));
-  const open = (props) => {
+  const open = async (props) => {
     const harness = hookHarness();
-    const { TaskCard } = loadTs('frontend/features/member/TaskCard.tsx', { react: { ...React, ...harness.react },
+    const stubs = { react: { ...React, ...harness.react },
       './DreamPlanGame': games.DreamPlanGame, './StarterRulesGame': games.StarterRulesGame, './HeartSurvey': games.HeartSurvey, './CompanyVoyageGame': games.CompanyVoyageGame,
-      './CaptainCruiseGame': games.CaptainCruiseGame, './CountYourDreamGame': games.CountYourDreamGame, './DreamRouteGame': games.DreamRouteGame, './FirstYearGame': games.FirstYearGame, './SafetyWatchGame': games.SafetyWatchGame });
+      './CaptainCruiseGame': games.CaptainCruiseGame, './CountYourDreamGame': games.CountYourDreamGame, './DreamRouteGame': games.DreamRouteGame, './FirstYearGame': games.FirstYearGame, './SafetyWatchGame': games.SafetyWatchGame };
+    const { TaskCard } = loadTs('frontend/features/member/TaskCard.tsx', { ...stubs, './game-screens': await syncGameScreens(stubs) });
     let tree = harness.mount(TaskCard, { onSubmit: async () => undefined, readOnly: true, ...props });
     nodes(tree, (node) => node.type === 'button' && node.props['aria-haspopup'] === 'dialog')[0].props.onClick();
     tree = harness.render();
     return { harness, tree, html: () => renderToStaticMarkup(harness.render()) };
   };
   const game = { ...task, interactiveKind: 'first-year', title: 'Мой первый год' };
-  const passed = open({ task: game, submission: { ...accepted('t', 10), interactiveCompleted: true } });
+  const passed = await open({ task: game, submission: { ...accepted('t', 10), interactiveCompleted: true } });
   assert.match(passed.html(), /ИГРА FirstYearGame/, 'a passed game shows its own result and material');
-  const unplayed = open({ task: game });
+  const unplayed = await open({ task: game });
   const html = unplayed.html();
   assert.doesNotMatch(html, /ИГРА FirstYearGame/, 'an unplayed archive game does not start');
   assert.match(html, /пройти её уже нельзя, но материал можно прочитать/);
-  nodes(unplayed.tree, (node) => typeof node.props?.hint === 'string')[0].props.onClick();
+  assert.match(html, /Игра прошлого уровня — только чтение/, 'the material button is shown');
+  nodes(unplayed.tree, (node) => typeof node.props?.onOpen === 'function')[0].props.onOpen();
   assert.match(unplayed.html(), /Игра прошлого уровня: её можно прочитать, но пройти уже нельзя/);
-  const noMaterial = open({ task: { ...game, interactiveKind: 'dream-plan' } });
+  const noMaterial = await open({ task: { ...game, interactiveKind: 'dream-plan' } });
   assert.match(noMaterial.html(), /Игра прошлого уровня: пройти её уже нельзя\./);
 });
 

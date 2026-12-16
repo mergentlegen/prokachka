@@ -1,15 +1,21 @@
 import { getSupabaseAdmin } from "@/backend/infrastructure/supabase/admin-client";
+import { isCabinetTrainerKind, type CabinetTrainerKind } from "@/shared/domain/game-registry";
+import type { CabinetTrainer } from "@/shared/domain/cabinet-trainer";
+import { FREE_MEMBERSHIP_TRAINER } from "@/shared/domain/free-membership";
+import { MARKETING_DIRECTOR_TRAINER } from "@/shared/domain/marketing-director";
 
 export type CabinetTrainerOperation = "start" | "save" | "complete";
-/** The cabinet trainers and their rules in the database (missions, questions of the check). */
-export const CABINET_TRAINERS = {
-  "free-membership": { rpc: "app_free_membership", missions: 7, questions: 5 },
-  "marketing-director": { rpc: "app_marketing_director", missions: 6, questions: 4 },
-} as const;
-export type CabinetTrainerKind = keyof typeof CABINET_TRAINERS;
-export function isCabinetTrainerKind(value: unknown): value is CabinetTrainerKind {
-  return typeof value === "string" && Object.hasOwn(CABINET_TRAINERS, value);
-}
+/**
+ * The cabinet trainers: their database function and how many missions and check questions the server accepts — taken
+ * from the trainer's own data, so the server and the screen cannot disagree. A key of CABINET_TRAINER_KINDS without a
+ * line here does not compile.
+ */
+const trainer = (rpc: string, data: CabinetTrainer) => ({ rpc, missions: data.missions.length, questions: data.quiz.length });
+export const CABINET_TRAINERS: Record<CabinetTrainerKind, { rpc: string; missions: number; questions: number }> = {
+  "free-membership": trainer("app_free_membership", FREE_MEMBERSHIP_TRAINER),
+  "marketing-director": trainer("app_marketing_director", MARKETING_DIRECTOR_TRAINER),
+};
+export { isCabinetTrainerKind, type CabinetTrainerKind };
 
 // Cabinet trainers: the database checks the missions and the final check and gives the miles once.
 export async function cabinetTrainerAction(kind: CabinetTrainerKind, userId: string, taskId: string, operation: CabinetTrainerOperation, step = 0, payload: Record<string, unknown> = {}) {

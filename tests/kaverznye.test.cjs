@@ -35,7 +35,7 @@ test('«Каверзные вопросы»: the rounds, the game list and the d
   assert.equal(load('shared/domain/types.ts').isTaskInteractiveKind('kaverznye'), true);
   assert.match(read('supabase/bootstrap.sql'), /\\ir 20261140-kompaniya\.sql\r?\n\\ir 20261141-kaverznye\.sql\r?\n/);
   assert.match(read('.github/workflows/check.yml'), /tests\/kompaniya\.sql\r?\n\s+psql -X -v ON_ERROR_STOP=1 -f supabase\/20261141-kaverznye\.sql\r?\n\s+psql -X -v ON_ERROR_STOP=1 -f tests\/kaverznye\.sql/);
-  assert.match(read('frontend/features/member/TaskCard.tsx'), /interactiveKind === "kaverznye" && <ObjectionTrainer trainer=\{KAVERZNYE_TRAINER\} taskId=\{task\.id\} onCompleted=\{onInteractiveComplete\} \/>/);
+  assert.match(read('frontend/features/member/game-screens.tsx'), /\n  ("?)kaverznye\1: trainer\(\(\) => import\("@\/shared\/domain\/kaverznye"\)\.then\(\(m\) => m\.KAVERZNYE_TRAINER\)\),/);
   const text = read('shared/domain/kaverznye.ts');
   assert.doesNotMatch(text, /заинтересована|мне самой это|пользуюсь сама|быть уверена|сама не была|не вступила раньше|ты увернулась|круизной линии сама|сравни цены сама|я не рассказала|проверила|уже рассказала|Не увернулся|Назвал минусы|Дал проверить|ты уже получил|что ответил человек/, 'texts are not written to one gender only');
   assert.doesNotMatch(text, /t\.me\/|INCRUISES_PROKACHKA_BOT|Пройти ещё раз/, 'the voice goes through the site; no replay without a mile');

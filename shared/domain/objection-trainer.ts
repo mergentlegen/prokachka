@@ -1,3 +1,5 @@
+import type { ObjectionTrainerKind } from "@/shared/domain/game-registry";
+
 // Objection trainers for programs («Я подумаю», «Дорого»): dialogue rounds (one right option of four) and one sorting round
 // («Помогает» / «Вредит»). Each pick shows its comment; the site checks it (app_<kind>), and the right options come back only
 // once the trainer is passed, for its material. One screen (ObjectionTrainer) shows every trainer from its data here.
@@ -11,7 +13,7 @@ export type TrainerKeys = { answers: number[]; sort: boolean[] };
 export type TrainerLine = readonly [string, string];
 
 export type ObjectionTrainerData = {
-  kind: "podumayu" | "dorogo" | "piramida" | "garantii" | "bally" | "deshevle" | "strah" | "vremya" | "semya" | "setevoy" | "nepoluchitsya" | "zarabotok" | "biznes" | "kompaniya" | "kaverznye";
+  kind: ObjectionTrainerKind;
   title: string;
   reward: number;
   description: string;

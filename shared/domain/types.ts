@@ -9,18 +9,10 @@ export type TeamRequestStatus = "pending" | "approved" | "rejected";
 export type TaskPublicationType = "evergreen" | "fixed" | "sequential";
 /** `locked`: programs open one at a time — this one waits until the programs before it are passed. */
 export type ProgramStatus = "active" | "completed" | "locked";
-export const READY_PROGRAM_KEYS = ["dream-plan", "starter-rules", "heart-survey", "company-voyage", "captain-cruise", "count-your-dream", "dream-route"] as const;
-export type ReadyProgramKey = typeof READY_PROGRAM_KEYS[number];
-// Games placed as steps inside a program (not in the ready-games catalog).
-export const PROGRAM_GAME_KEYS = ["first-year", "safety-watch", "free-membership", "marketing-director", "final-voyage-1", "podumayu", "dorogo", "piramida", "garantii", "bally", "deshevle", "strah", "vremya", "semya", "setevoy", "nepoluchitsya", "zarabotok", "biznes", "kompaniya", "kaverznye"] as const;
-export type ProgramGameKey = typeof PROGRAM_GAME_KEYS[number];
-export type TaskInteractiveKind = ReadyProgramKey | ProgramGameKey;
-export function isTaskInteractiveKind(value: unknown): value is TaskInteractiveKind {
-  return isReadyProgramKey(value) || (typeof value === "string" && (PROGRAM_GAME_KEYS as readonly string[]).includes(value));
-}
-export function isReadyProgramKey(value: unknown): value is ReadyProgramKey {
-  return typeof value === "string" && (READY_PROGRAM_KEYS as readonly string[]).includes(value);
-}
+// The game keys live in the games registry; they are re-exported here for the code that already imports them from here.
+export { READY_PROGRAM_KEYS, PROGRAM_GAME_KEYS, isReadyProgramKey, isTaskInteractiveKind } from "@/shared/domain/game-registry";
+import type { ReadyProgramKey, ProgramGameKey, TaskInteractiveKind } from "@/shared/domain/game-registry";
+export type { ReadyProgramKey, ProgramGameKey, TaskInteractiveKind };
 export type TaskAttachment = { id: string; fileName: string; contentType: "application/pdf"; sizeBytes: number; createdAt: string };
 
 export type Team = {

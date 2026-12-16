@@ -214,9 +214,9 @@ test('the menu covers the cabinet, not the task bar, and the material is a readi
   const html = renderToStaticMarkup(React.createElement(material.MarketingDirectorMaterial, { onBack() {} })).replace(/<[^>]+>/g, ' ');
   assert.match(html, /Где это в кабинете: 6 миссий/); assert.match(html, /Правильно: \$1,800/); assert.match(html, /Новый оборот — \$600/);
   assert.match(html, /Правильно: б\) до \$1,200/); assert.doesNotMatch(html, /&lt;b&gt;/);
-  const archive = read('frontend/features/member/TaskCard.tsx');
-  assert.match(archive, /"marketing-director": MarketingDirectorMaterial/);
-  assert.match(archive, /task\.interactiveKind === "marketing-director" && <MarketingDirectorGame/);
+  const screens = read('frontend/features/member/game-screens.tsx');
+  assert.match(screens, /"marketing-director": \(\) => import\("\.\/GameMaterial"\)\.then\(\(m\) => m\.MarketingDirectorMaterial\)/);
+  assert.match(screens, /"marketing-director": \(\) => import\("\.\/MarketingDirectorGame"\)\.then\(\(m\) => m\.MarketingDirectorGame\)/);
 });
 
 function label(tree) { return Array.isArray(tree) ? tree.map(label).join('') : tree && typeof tree === 'object' ? label(tree.props?.children) : tree == null || typeof tree === 'boolean' ? '' : String(tree); }

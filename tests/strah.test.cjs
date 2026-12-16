@@ -35,7 +35,7 @@ test('«Круиз — страшно»: the rounds, the game list and the datab
   assert.equal(load('shared/domain/types.ts').isTaskInteractiveKind('strah'), true);
   assert.match(read('supabase/bootstrap.sql'), /\\ir 20261132-deshevle\.sql\r?\n\\ir 20261133-strah\.sql\r?\n/);
   assert.match(read('.github/workflows/check.yml'), /tests\/deshevle\.sql\r?\n\s+psql -X -v ON_ERROR_STOP=1 -f supabase\/20261133-strah\.sql\r?\n\s+psql -X -v ON_ERROR_STOP=1 -f tests\/strah\.sql/);
-  assert.match(read('frontend/features/member/TaskCard.tsx'), /interactiveKind === "strah" && <ObjectionTrainer trainer=\{STRAH_TRAINER\} taskId=\{task\.id\} onCompleted=\{onInteractiveComplete\} \/>/);
+  assert.match(read('frontend/features/member/game-screens.tsx'), /\n  ("?)strah\1: trainer\(\(\) => import\("@\/shared\/domain\/strah"\)\.then\(\(m\) => m\.STRAH_TRAINER\)\),/);
   const text = read('shared/domain/strah.ts');
   assert.doesNotMatch(text, /виноватой|обманула|ты уже получил|Не высмеял|Нашёл главный|Опёрся|Ты не будешь один|что ответил человек/, 'texts are not written to one gender only');
   assert.doesNotMatch(text, /t\.me\/|INCRUISES_PROKACHKA_BOT|Пройти ещё раз/, 'the voice goes through the site; no replay without a mile');

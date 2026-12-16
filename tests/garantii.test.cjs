@@ -34,7 +34,7 @@ test('«Кто гарантирует?»: the rounds, the game list and the data
   assert.equal(load('shared/domain/types.ts').isTaskInteractiveKind('garantii'), true);
   assert.match(read('supabase/bootstrap.sql'), /\\ir 20261128-piramida\.sql\r?\n\\ir 20261129-garantii\.sql\r?\n/);
   assert.match(read('.github/workflows/check.yml'), /tests\/piramida\.sql\r?\n\s+psql -X -v ON_ERROR_STOP=1 -f supabase\/20261129-garantii\.sql\r?\n\s+psql -X -v ON_ERROR_STOP=1 -f tests\/garantii\.sql/);
-  assert.match(read('frontend/features/member/TaskCard.tsx'), /interactiveKind === "garantii" && <ObjectionTrainer trainer=\{GARANTII_TRAINER\} taskId=\{task\.id\} onCompleted=\{onInteractiveComplete\} \/>/);
+  assert.match(read('frontend/features/member/game-screens.tsx'), /\n  ("?)garantii\1: trainer\(\(\) => import\("@\/shared\/domain\/garantii"\)\.then\(\(m\) => m\.GARANTII_TRAINER\)\),/);
   const text = read('shared/domain/garantii.ts');
   assert.doesNotMatch(text, /оттолкнула|не проверила|Ты ответила|пропустила|понимаю сама|не уверена|Принял|Не гадал|Уточнил|ты уже получил/, 'texts are not written to one gender only');
   assert.doesNotMatch(text, /t\.me\/|INCRUISES_PROKACHKA_BOT|Пройти ещё раз/, 'the voice goes through the site; no replay without a mile');

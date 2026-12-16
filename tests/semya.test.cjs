@@ -35,7 +35,7 @@ test('«Семья против»: the rounds, the game list and the database ag
   assert.equal(load('shared/domain/types.ts').isTaskInteractiveKind('semya'), true);
   assert.match(read('supabase/bootstrap.sql'), /\\ir 20261134-vremya\.sql\r?\n\\ir 20261135-semya\.sql\r?\n/);
   assert.match(read('.github/workflows/check.yml'), /tests\/vremya\.sql\r?\n\s+psql -X -v ON_ERROR_STOP=1 -f supabase\/20261135-semya\.sql\r?\n\s+psql -X -v ON_ERROR_STOP=1 -f tests\/semya\.sql/);
-  assert.match(read('frontend/features/member/TaskCard.tsx'), /interactiveKind === "semya" && <ObjectionTrainer trainer=\{SEMYA_TRAINER\} taskId=\{task\.id\} onCompleted=\{onInteractiveComplete\} \/>/);
+  assert.match(read('frontend/features/member/game-screens.tsx'), /\n  ("?)semya\1: trainer\(\(\) => import\("@\/shared\/domain\/semya"\)\.then\(\(m\) => m\.SEMYA_TRAINER\)\),/);
   const text = read('shared/domain/semya.ts');
   assert.doesNotMatch(text, /ты рассказала|мужа сама|семьи самой|не смог|решать сам |ты уже получил|Уважал|Узнал довод|Предложил встречу|что ответил человек/, 'texts are not written to one gender only');
   assert.doesNotMatch(text, /t\.me\/|INCRUISES_PROKACHKA_BOT|Пройти ещё раз/, 'the voice goes through the site; no replay without a mile');

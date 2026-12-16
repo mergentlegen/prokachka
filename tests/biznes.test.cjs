@@ -35,7 +35,7 @@ test('«Нет времени на бизнес»: the rounds, the game list and
   assert.equal(load('shared/domain/types.ts').isTaskInteractiveKind('biznes'), true);
   assert.match(read('supabase/bootstrap.sql'), /\\ir 20261138-zarabotok\.sql\r?\n\\ir 20261139-biznes\.sql\r?\n/);
   assert.match(read('.github/workflows/check.yml'), /tests\/zarabotok\.sql\r?\n\s+psql -X -v ON_ERROR_STOP=1 -f supabase\/20261139-biznes\.sql\r?\n\s+psql -X -v ON_ERROR_STOP=1 -f tests\/biznes\.sql/);
-  assert.match(read('frontend/features/member/TaskCard.tsx'), /interactiveKind === "biznes" && <ObjectionTrainer trainer=\{BIZNES_TRAINER\} taskId=\{task\.id\} onCompleted=\{onInteractiveComplete\} \/>/);
+  assert.match(read('frontend/features/member/game-screens.tsx'), /\n  ("?)biznes\1: trainer\(\(\) => import\("@\/shared\/domain\/biznes"\)\.then\(\(m\) => m\.BIZNES_TRAINER\)\),/);
   const text = read('shared/domain/biznes.ts');
   assert.doesNotMatch(text, /тебя свободной|отправил ссылку|если не готов|ты сам решаешь|устал от обучений|Не просил|Предложил план|ты уже получил|что ответил человек/, 'texts are not written to one gender only');
   assert.doesNotMatch(text, /t\.me\/|INCRUISES_PROKACHKA_BOT|Пройти ещё раз/, 'the voice goes through the site; no replay without a mile');

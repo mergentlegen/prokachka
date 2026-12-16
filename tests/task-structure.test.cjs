@@ -21,6 +21,6 @@ test('PDF materials keep their real name and size in the task list and right aft
 test('a task opens in order: description, then video, PDF and link, then the game or test, then the answer', () => {
   const source = fs.readFileSync(path.join(__dirname, '../frontend/features/member/TaskCard.tsx'), 'utf8');
   const at = (marker) => { const index = source.indexOf(marker); assert.ok(index > 0, marker); return index; };
-  const order = ['{task.description}</div>', '<ProtectedVideo taskId', '<TaskAttachments taskId', '<ResourceCard url={resource}', '<DreamPlanGame taskId', '<TaskQuiz taskId', '<QuizReview taskId', 'Ваш ответ</strong>'].map(at);
+  const order = ['{task.description}</div>', '<ProtectedVideo taskId', '<TaskAttachments taskId', '<ResourceCard url={resource}', '<GameScreen kind=', '<TaskQuiz taskId', '<QuizReview taskId', 'Ваш ответ</strong>'].map(at);
   assert.deepEqual([...order].sort((a, b) => a - b), order, 'blocks follow the agreed order');
 });

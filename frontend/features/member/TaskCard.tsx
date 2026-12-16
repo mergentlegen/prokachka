@@ -8,46 +8,13 @@ import { ModalSheet } from "@/frontend/shared/ModalSheet";
 import { ResourceCard } from "@/frontend/shared/ResourceCard";
 import { TaskAttachments } from "@/frontend/shared/TaskAttachments";
 import { recordTaskLinkOpen } from "@/frontend/shared/api/client";
-import { DreamPlanGame } from "./DreamPlanGame";
-import { StarterRulesGame } from "./StarterRulesGame";
-import { HeartSurvey } from "./HeartSurvey";
-import { CompanyVoyageGame } from "./CompanyVoyageGame";
-import { CaptainCruiseGame } from "./CaptainCruiseGame";
-import { CountYourDreamGame } from "./CountYourDreamGame";
-import { DreamRouteGame } from "./DreamRouteGame";
-import { FirstYearGame } from "./FirstYearGame";
-import { SafetyWatchGame } from "./SafetyWatchGame";
-import { FreeMembershipGame } from "./FreeMembershipGame";
-import { MarketingDirectorGame } from "./MarketingDirectorGame";
-import { FinalVoyageGame } from "./FinalVoyageGame";
-import { ObjectionTrainer } from "./ObjectionTrainer";
-import { PODUMAYU_TRAINER } from "@/shared/domain/podumayu";
-import { DOROGO_TRAINER } from "@/shared/domain/dorogo";
-import { PIRAMIDA_TRAINER } from "@/shared/domain/piramida";
-import { GARANTII_TRAINER } from "@/shared/domain/garantii";
-import { BALLY_TRAINER } from "@/shared/domain/bally";
-import { DESHEVLE_TRAINER } from "@/shared/domain/deshevle";
-import { STRAH_TRAINER } from "@/shared/domain/strah";
-import { VREMYA_TRAINER } from "@/shared/domain/vremya";
-import { SEMYA_TRAINER } from "@/shared/domain/semya";
-import { SETEVOY_TRAINER } from "@/shared/domain/setevoy";
-import { NEPOLUCHITSYA_TRAINER } from "@/shared/domain/nepoluchitsya";
-import { ZARABOTOK_TRAINER } from "@/shared/domain/zarabotok";
-import { BIZNES_TRAINER } from "@/shared/domain/biznes";
-import { KOMPANIYA_TRAINER } from "@/shared/domain/kompaniya";
-import { KAVERZNYE_TRAINER } from "@/shared/domain/kaverznye";
 import { deadlineInfo } from "./member-progress";
 import { ProtectedVideo } from "@/frontend/shared/ProtectedVideo";
 import { QuizPreview, QuizResultContext, QuizResultPopup, QuizSentNotice, TaskQuiz, VoicePendingNotice, type QuizResult } from "./TaskQuiz";
-import { CaptainCruiseMaterial, FirstYearMaterial, FreeMembershipMaterial, MarketingDirectorMaterial, MaterialButton, SafetyWatchMaterial } from "./GameMaterial";
+import { ArchiveMaterial, GameScreen, hasArchiveMaterial } from "./game-screens";
 import { QuizReview } from "./QuizReview";
 import { formatVideoTime } from "@/shared/domain/task-video";
 import styles from "./TaskCard.module.css";
-
-// Games of an earlier level that were never played: the ones with a reading page open it.
-const ARCHIVE_MATERIAL: Record<string, typeof FirstYearMaterial> = {
-  "captain-cruise": CaptainCruiseMaterial, "safety-watch": SafetyWatchMaterial, "first-year": FirstYearMaterial, "free-membership": FreeMembershipMaterial, "marketing-director": MarketingDirectorMaterial,
-};
 
 export function TaskCard({ task, submission, onSubmit, onFeedback, onInteractiveComplete, onInteractiveProgress, inModule = false, readOnly = false, sheetOnly = false, onClose }: { task: Task; submission?: Submission; onSubmit: (id: string) => Promise<void>; onFeedback?: (taskId: string) => void; onInteractiveComplete?: (submission: Submission) => void; onInteractiveProgress?: () => void; /** Inside a program module the step line is already shown around the card. */ inModule?: boolean; /** An earlier level: materials only; only a work the mentor returned can be sent again. */ readOnly?: boolean;
   /** A passed program step: no card, the window with the whole material opens at once; `onClose` when it is closed. */ sheetOnly?: boolean; onClose?: () => void }) {
@@ -85,7 +52,8 @@ export function TaskCard({ task, submission, onSubmit, onFeedback, onInteractive
   // A passed game opens as usual (its result and material); an unplayed game of an earlier level is not started.
   const gameDone = isInteractive && status === "accepted" && submission?.interactiveCompleted !== false;
   const showGame = !readOnly || gameDone;
-  const ArchiveMaterial = readOnly && !gameDone ? ARCHIVE_MATERIAL[task.interactiveKind || ""] : undefined;
+  // Games of an earlier level that were never played: the ones with a reading page open it.
+  const archiveMaterial = readOnly && !gameDone && hasArchiveMaterial(task.interactiveKind);
   const canSubmit = !locked && task.isActive && status !== "pending" && status !== "accepted" && (!expired || task.publicationType === "sequential");
   // A voice task opens Telegram for one voice message.
   const submitLabel = task.voiceAnswer
@@ -153,40 +121,15 @@ export function TaskCard({ task, submission, onSubmit, onFeedback, onInteractive
         <h3>{task.title}</h3>
         <div className={styles.description}>{task.description}</div></>}
         {deadline && <p className={`${styles.deadline} ${expired ? styles.expired : ""}`}>Срок: {formatDateTime(deadline)}{expired && canSubmit && <span>Можно отправить с опозданием.</span>}</p>}
-        {!showGame && <p className={styles.waiting}>Игра прошлого уровня: пройти её уже нельзя{ArchiveMaterial ? ", но материал можно прочитать." : "."}</p>}
-        {ArchiveMaterial && (material ? <ArchiveMaterial onBack={() => setMaterial(false)} archive />
-          : <MaterialButton onClick={() => setMaterial(true)} hint="Игра прошлого уровня — только чтение" />)}
+        {!showGame && <p className={styles.waiting}>Игра прошлого уровня: пройти её уже нельзя{archiveMaterial ? ", но материал можно прочитать." : "."}</p>}
+        {archiveMaterial && task.interactiveKind && <ArchiveMaterial kind={task.interactiveKind} open={material} onOpen={() => setMaterial(true)} onBack={() => setMaterial(false)} />}
         {/* Materials come first (video, PDF, link), then the game or the test, then the answer. */}
         {task.video?.playable && <ProtectedVideo taskId={task.id} onCompleted={() => setVideoWatched(true)} />}
         <TaskAttachments taskId={task.id} attachments={task.attachments} />
         {resource && <ResourceCard url={resource} onOpen={openedResource} />}
-        {showGame && <>{task.interactiveKind === "dream-plan" && <DreamPlanGame taskId={task.id} onCompleted={onInteractiveComplete} />}
-        {task.interactiveKind === "first-year" && <FirstYearGame taskId={task.id} onCompleted={onInteractiveComplete} />}
-        {task.interactiveKind === "safety-watch" && <SafetyWatchGame taskId={task.id} onCompleted={onInteractiveComplete} />}
-        {task.interactiveKind === "free-membership" && <FreeMembershipGame taskId={task.id} onCompleted={onInteractiveComplete} />}
-        {task.interactiveKind === "marketing-director" && <MarketingDirectorGame taskId={task.id} onCompleted={onInteractiveComplete} />}
-        {task.interactiveKind === "final-voyage-1" && <FinalVoyageGame taskId={task.id} onCompleted={onInteractiveComplete} />}
-        {task.interactiveKind === "podumayu" && <ObjectionTrainer trainer={PODUMAYU_TRAINER} taskId={task.id} onCompleted={onInteractiveComplete} />}
-        {task.interactiveKind === "dorogo" && <ObjectionTrainer trainer={DOROGO_TRAINER} taskId={task.id} onCompleted={onInteractiveComplete} />}
-        {task.interactiveKind === "piramida" && <ObjectionTrainer trainer={PIRAMIDA_TRAINER} taskId={task.id} onCompleted={onInteractiveComplete} />}
-        {task.interactiveKind === "garantii" && <ObjectionTrainer trainer={GARANTII_TRAINER} taskId={task.id} onCompleted={onInteractiveComplete} />}
-        {task.interactiveKind === "bally" && <ObjectionTrainer trainer={BALLY_TRAINER} taskId={task.id} onCompleted={onInteractiveComplete} />}
-        {task.interactiveKind === "deshevle" && <ObjectionTrainer trainer={DESHEVLE_TRAINER} taskId={task.id} onCompleted={onInteractiveComplete} />}
-        {task.interactiveKind === "strah" && <ObjectionTrainer trainer={STRAH_TRAINER} taskId={task.id} onCompleted={onInteractiveComplete} />}
-        {task.interactiveKind === "vremya" && <ObjectionTrainer trainer={VREMYA_TRAINER} taskId={task.id} onCompleted={onInteractiveComplete} />}
-        {task.interactiveKind === "semya" && <ObjectionTrainer trainer={SEMYA_TRAINER} taskId={task.id} onCompleted={onInteractiveComplete} />}
-        {task.interactiveKind === "setevoy" && <ObjectionTrainer trainer={SETEVOY_TRAINER} taskId={task.id} onCompleted={onInteractiveComplete} />}
-        {task.interactiveKind === "nepoluchitsya" && <ObjectionTrainer trainer={NEPOLUCHITSYA_TRAINER} taskId={task.id} onCompleted={onInteractiveComplete} />}
-        {task.interactiveKind === "zarabotok" && <ObjectionTrainer trainer={ZARABOTOK_TRAINER} taskId={task.id} onCompleted={onInteractiveComplete} />}
-        {task.interactiveKind === "biznes" && <ObjectionTrainer trainer={BIZNES_TRAINER} taskId={task.id} onCompleted={onInteractiveComplete} />}
-        {task.interactiveKind === "kompaniya" && <ObjectionTrainer trainer={KOMPANIYA_TRAINER} taskId={task.id} onCompleted={onInteractiveComplete} />}
-        {task.interactiveKind === "kaverznye" && <ObjectionTrainer trainer={KAVERZNYE_TRAINER} taskId={task.id} onCompleted={onInteractiveComplete} />}
-        {task.interactiveKind === "starter-rules" && <StarterRulesGame taskId={task.id} onCompleted={onInteractiveComplete} />}
-        {task.interactiveKind === "company-voyage" && <CompanyVoyageGame taskId={task.id} onCompleted={onInteractiveComplete} />}
-        {task.interactiveKind === "captain-cruise" && <CaptainCruiseGame taskId={task.id} onCompleted={onInteractiveComplete} />}
-        {task.interactiveKind === "count-your-dream" && <CountYourDreamGame taskId={task.id} onCompleted={onInteractiveComplete} />}
-        {task.interactiveKind === "dream-route" && <DreamRouteGame taskId={task.id} onCompleted={onInteractiveComplete} />}
-        {isSurvey && <HeartSurvey taskId={task.id} onProgress={onInteractiveProgress} />}</>}
+        {showGame && task.interactiveKind && (isSurvey
+          ? <GameScreen kind="heart-survey" taskId={task.id} onProgress={onInteractiveProgress} />
+          : <GameScreen kind={task.interactiveKind} taskId={task.id} onCompleted={onInteractiveComplete} />)}
         {quizSent ? <QuizSentNotice {...quizSent} onRetry={quizSent.returned && canSubmit ? retakeQuiz : undefined} />
           : voicePending && canSubmit ? <VoicePendingNotice url={voicePending.url} expiresAt={voicePending.expiresAt} onExpired={() => setVoicePending(null)} />
           : isQuiz && canSubmit && <TaskQuiz taskId={task.id} videoWatched={videoWatched} voice={task.voiceAnswer} onVoicePending={setVoicePending} onSubmitted={quizSubmitted} />}
