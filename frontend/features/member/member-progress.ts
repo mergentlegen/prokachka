@@ -9,6 +9,12 @@ const MINUTE = 60_000, HOUR = 60 * MINUTE, DAY = 24 * HOUR;
 
 export function taskDeadline(task: Task) { return task.dueAt || task.deadlineAt || undefined; }
 
+/** The task's own deadline has passed (program steps have their own rules and never use this). */
+export function isExpired(task: Task) {
+  const deadline = task.dueAt || task.deadlineAt;
+  return Boolean(deadline && new Date(deadline).getTime() <= Date.now());
+}
+
 // Mirrors the actions on the task card: what the participant can still do with this task.
 export function taskState(task: Task, submission: Submission | undefined, now = Date.now()): TaskState {
   if (submission?.status === "accepted" && submission.interactiveCompleted !== false) return "done";

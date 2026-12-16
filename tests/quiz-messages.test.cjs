@@ -204,7 +204,9 @@ test('in the member app the result window belongs to the page: the card moving a
 
   const app = fs.readFileSync('frontend/features/member/MemberApp.tsx', 'utf8');
   assert.match(app, /<QuizResultContext\.Provider value=\{showQuizResult\}><main /);
-  assert.match(app, /\{quizResult && <QuizResultPopup result=\{quizResult\.result\}[\s\S]*?<\/main>/, 'inside the member shell, so it is styled and above the page');
+  // The window itself lives in use-member-answers.tsx; MemberApp draws it inside <main>.
+  assert.match(fs.readFileSync('frontend/features/member/use-member-answers.tsx', 'utf8'), /const quizDialog = quizResult && <QuizResultPopup result=\{quizResult\.result\}/);
+  assert.match(app, /\{quizDialog\}[\s\S]*?<\/main>/, 'inside the member shell, so it is styled and above the page');
   const html = renderToStaticMarkup(React.createElement(real.QuizResultPopup, { result: { score: 2, total: 2, accepted: true, points: 10, message: 'Молодец' }, onClose() {}, onRetry() {} }));
   assert.match(html, /Молодец/);
   assert.match(html, /Понятно/);

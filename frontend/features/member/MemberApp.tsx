@@ -1,8 +1,8 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useEffect, useState } from "react";
 import { TaskCard } from "./TaskCard";
-import { QuizResultContext, QuizResultPopup, type QuizResult } from "./TaskQuiz";
+import { QuizResultContext } from "./TaskQuiz";
 import { MoreMenu } from "./MoreMenu";
 import { ReviewsPanel } from "@/frontend/features/reviews/ReviewsPanel";
 import { ProgramModules } from "./ProgramModules";
@@ -21,29 +21,25 @@ import { LevelUpScreen } from "./LevelUpScreen";
 import { markLevelSeen, SIGN_OUT_FAILED, signOut } from "@/frontend/shared/api/client";
 import { CelebrationWatcher } from "./Celebration";
 import { MemberBottomNav, memberNavIcons, memberNavItems } from "./MemberNav";
-import { latestSubmissions, plural, taskState, type TaskState } from "./member-progress";
+import { isExpired, latestSubmissions, plural, taskState, type TaskState } from "./member-progress";
 import { PullToRefresh } from "@/frontend/shared/PullToRefresh";
 import { useLiveUpdates } from "@/frontend/shared/hooks/use-live-updates";
 import { useRestoreScroll } from "@/frontend/shared/hooks/use-restore-scroll";
-import { readPageParam, writePageParam } from "@/frontend/shared/lib/page-state";
+import { writePageParam } from "@/frontend/shared/lib/page-state";
 import { SectionBoundary } from "@/frontend/shared/SectionBoundary";
 import { userScope } from "@/shared/domain/live-updates";
 import { useMemberData, type MemberTab } from "./use-member-data";
+import { useMemberPlace } from "./use-member-place";
 import { AuthScreen } from "@/frontend/features/auth/AuthScreen";
 import { WelcomeVideoGate } from "@/frontend/features/member/WelcomeVideoGate";
 import { TeamSelectionScreen } from "@/frontend/features/teams/TeamSelectionScreen";
-import { formatMiles } from "@/frontend/shared/lib/format";
-import { ApiError, createMemberSubmission, mapAuthUserToUser, refreshAuthSession, request } from "@/frontend/shared/api/client";
+import { ApiError, mapAuthUserToUser, refreshAuthSession, request } from "@/frontend/shared/api/client";
 import { TelegramConnect } from "@/frontend/features/telegram/TelegramConnect";
 import { useTelegramLink } from "@/frontend/features/telegram/use-telegram-link";
 import { AnnouncementsBlock } from "@/frontend/features/announcements/AnnouncementsBlock";
-import { createNetworkInvitation } from "@/frontend/shared/api/network-client";
-import type { AuthUser, Submission, Task, User } from "@/shared/domain/types";
-
-function isExpired(task: Task) {
-  const deadline = task.dueAt || task.deadlineAt;
-  return Boolean(deadline && new Date(deadline).getTime() <= Date.now());
-}
+import { useInviteLink } from "./use-invite-link";
+import { useMemberAnswers } from "./use-member-answers";
+import type { AuthUser, User } from "@/shared/domain/types";
 
 function hasMentorAccess(user: AuthUser) {
   return user.role === "admin" || Boolean(user.canReview || user.canPublishTasks);
@@ -54,48 +50,17 @@ function MemberSidebar({ tab, onChange, feedbackUnread }: { tab: MemberTab; onCh
   return <aside className="member-sidebar"><p className="eyebrow">Навигация</p><nav className="member-sidebar-nav">{items.map(([id, label]) => <button type="button" key={id} className={tab === id ? "active" : ""} onClick={() => onChange(id)} aria-current={tab === id ? "page" : undefined}><span>{memberNavIcons[id]}</span>{label}{id === "feedback" && feedbackUnread > 0 && <b className="feedback-unread-badge">{feedbackUnread}</b>}</button>)}<button type="button" className={tab === "profile" ? "active" : ""} onClick={() => onChange("profile")} aria-current={tab === "profile" ? "page" : undefined}><span>◌</span>Профиль</button>{["Наставники"].map((label) => <button type="button" key={label} className="member-sidebar-soon" disabled>{label}<small>скоро</small></button>)}</nav></aside>;
 }
 
-const pageTabs: MemberTab[] = ["home", "tasks", "feedback", "ranking", "network", "more", "reviews"];
-function pageTab(value: string | null) { return pageTabs.find((item) => item === value) ?? null; }
-
 export function MemberApp() {
   const [user, setUser] = useState<User | null>(null);
   const [authLoading, setAuthLoading] = useState(true);
-  const [tab, setTab] = useState<MemberTab>("home");
+  // The open tab and the place on it, kept in the address: frontend/features/member/use-member-place.ts.
+  const { tab, setTab, previousTab, navigate, closeProfile, taskView, setTaskView, programTab, setProgramTab, placeRead } = useMemberPlace(user?.id);
   const [feedbackVersion, setFeedbackVersion] = useState(0);
   const [feedbackUnread, setFeedbackUnread] = useState(0);
   const [feedbackTaskId, setFeedbackTaskId] = useState<string | null>(null);
   const { store, ranking: teamRanking, starRanking, level: dataLevel, levelUp, network: networkUsers, refreshData, dataLoading, dataError } = useMemberData(user, tab);
-  const [previousTab, setPreviousTab] = useState<Exclude<MemberTab, "profile">>("home");
-  // The result of a test checked by itself stays on the screen until a button is pressed, even when the refreshed
-  // list no longer shows the card it came from (a program moves on to the next step).
-  const [quizResult, setQuizResult] = useState<{ result: QuizResult; retry: () => void } | null>(null);
-  const showQuizResult = useCallback((result: QuizResult, retry: () => void) => setQuizResult({ result, retry }), []);
-  const closeProfile = useCallback(() => setTab(previousTab), [previousTab]);
-  function navigate(next: MemberTab) {
-    if (next === "profile") {
-      if (tab !== "profile") setPreviousTab(tab);
-    } else window.scrollTo({ top: 0, behavior: "instant" });
-    setTab(next);
-  }
   async function refreshAll() { setFeedbackVersion((value) => value + 1); await refreshData(); }
   function openFeedback(taskId: string) { setFeedbackTaskId(taskId); navigate("feedback"); }
-  // The open section lives in the address (?tab=ranking, ?view=programs), so a reload or a Telegram link
-  // (?feedback=<thread>, ?tab=tasks) opens exactly that screen.
-  const [taskView, setTaskView] = useState<"regular" | "programs">("regular");
-  const [programTab, setProgramTab] = useState<string | null>(null);
-  const [placeRead, setPlaceRead] = useState(false);
-  useEffect(() => {
-    if (!user?.id) return;
-    const timer = window.setTimeout(() => {
-      const target = readPageParam("feedback") ? "feedback" : pageTab(readPageParam("tab"));
-      if (target) setTab(target);
-      if (readPageParam("view") === "programs") setTaskView("programs");
-      setProgramTab(readPageParam("program"));
-      setPlaceRead(true);
-    }, 0);
-    return () => window.clearTimeout(timer);
-  }, [user?.id]);
-
   useEffect(() => {
     if (!user?.id || !user.teamId) return;
     let active = true;
@@ -105,20 +70,13 @@ export function MemberApp() {
     return () => { active = false; };
   }, [user?.id, user?.teamId, feedbackVersion]);
   const [taskFilter, setTaskFilter] = useState<"all" | TaskState>("all");
-  useEffect(() => {
-    // The profile opens over a section, so the address keeps that section.
-    if (!placeRead || tab === "profile") return;
-    writePageParam("tab", tab === "home" ? null : tab);
-    writePageParam("view", tab === "tasks" && taskView === "programs" ? "programs" : null);
-    writePageParam("program", tab === "tasks" && taskView === "programs" ? programTab : null);
-    if (tab !== "feedback") writePageParam("feedback", null);
-  }, [placeRead, tab, taskView, programTab]);
   useRestoreScroll(placeRead && !dataLoading);
   const [toast, setToast] = useState("");
-  const [showLogin, setShowLogin] = useState(false);
   const [now, setClock] = useState(() => Date.now());
-  const [inviteBusy, setInviteBusy] = useState(false);
-  const [inviteUrl, setInviteUrl] = useState("");
+  // The invitation link to the team: frontend/features/member/use-invite-link.ts.
+  const invite = useInviteLink({ user, onNotice: setToast });
+  // Sending a work through Telegram, counting a game, the window with a test result: frontend/features/member/use-member-answers.tsx.
+  const { submitTask, completeInteractive, showQuizResult, loginDialog, quizDialog } = useMemberAnswers({ user, tasks: store.tasks, refreshData, onNotice: setToast, onNeedTelegram: () => navigate("profile") });
 
   useEffect(() => {
     let cancelled = false;
@@ -158,7 +116,7 @@ export function MemberApp() {
         setUser(mapAuthUserToUser(currentUser));
         if (currentUser.role === "ceo") { window.location.href = "/ceo"; return; }
         if (currentUser.role === "admin") { window.location.href = "/admin"; return; }
-        if (userScope(currentUser) !== userScope(user)) { setTab("home"); setInviteUrl(""); return; }
+        if (userScope(currentUser) !== userScope(user)) { setTab("home"); invite.reset(); return; }
       }
       await refreshData();
     } catch (error) {
@@ -235,58 +193,9 @@ export function MemberApp() {
     window.location.href = "/";
   }
 
-  /** `archived`: a task of an earlier level (not in the current list) whose work was returned for changes. */
-  async function submitTask(taskId: string, archived?: Task) {
-    if (!user) { setShowLogin(true); return; }
-    if (!user.telegramId) { navigate("profile"); setToast("Сначала привяжите Telegram в профиле."); return; }
-    const task = archived || store.tasks.find((item) => item.id === taskId);
-    if (!task || (isExpired(task) && task.publicationType !== "sequential")) {
-      setToast("Срок отправки этого задания уже истёк.");
-      return;
-    }
-    setToast("Открываем Telegram...");
-    try {
-      const url = await createMemberSubmission(taskId);
-      window.location.assign(url);
-      setToast(task.voiceAnswer ? "Запишите боту голосовое — на это 30 минут." : "Отправьте боту текст, фото или видео — на это 30 минут.");
-    } catch (error) {
-      setToast(error instanceof Error ? error.message : "Не удалось отправить работу. Попробуйте ещё раз.");
-    }
-  }
-
-  function completeInteractive(submission: Submission) {
-    setToast(`Готово! Начислено ${formatMiles(submission.points)}.`);
-    void refreshData();
-  }
-
   const telegram = useTelegramLink({ user, setUser, onNotice: setToast,
     texts: { linked: "Telegram привязан. Можно отправлять работы.", unlinked: "Telegram отвязан. Чтобы снова получать уведомления, привяжи его заново." } });
 
-  async function createInviteLink() {
-    if (!user || !user.teamId) return;
-    setInviteBusy(true);
-    try {
-      const result = await createNetworkInvitation();
-      setInviteUrl(result.url);
-      setToast("Бессрочная ссылка готова. Её можно использовать много раз.");
-    } catch {
-      setToast("Не удалось создать ссылку приглашения.");
-    } finally {
-      setInviteBusy(false);
-    }
-  }
-  async function copyInviteLink(url: string) {
-    if (!navigator.clipboard) {
-      setToast("Не удалось скопировать ссылку. Скопируйте её вручную.");
-      return;
-    }
-    try {
-      await navigator.clipboard.writeText(url);
-      setToast("Скопировано");
-    } catch {
-      setToast("Не удалось скопировать ссылку. Скопируйте её вручную.");
-    }
-  }
   if (authLoading) return <div className="auth-loading">Загрузка профиля...</div>;
   if (user && !user.teamId) return <TeamSelectionScreen authUser={user} onCompleted={async () => {
     try { await hydrateUser(await refreshAuthSession()); }
@@ -299,7 +208,7 @@ export function MemberApp() {
 <div className="member-layout"><MemberSidebar tab={tab} onChange={navigate} feedbackUnread={feedbackUnread} /><div className="member-main">
     <section className="welcome-section page-width"><div><h1>Привет, {user.name.split(" ")[0]} <span className="wave">⌁</span></h1></div><ScoreCard metric={ratingType} miles={currentPoints} stars={currentStars} rank={currentRank} level={memberLevel} nextLevel={store.nextLevel} onOpenRanking={() => { setRatingType("points"); navigate("ranking"); }} /></section>
 <div className="page-width content-grid"><SectionBoundary loading={tab !== "profile" && dataLoading} error={tab !== "profile" ? dataError : undefined} onRetry={() => void refreshData()}><section className="main-column"><div className="member-section member-section-announcements"><HomeOverview userId={user.id} tasks={activeTasks} submissions={store.submissions} ranking={teamRanking} feedbackUnread={feedbackUnread} now={now} onOpen={(next) => { if (next === "ranking") setRatingType("points"); if (next === "tasks") setTaskFilter("todo"); navigate(next); }} />
-        <AnnouncementsBlock announcements={store.announcements} userId={user.id} /></div><div className="member-section member-section-more"><MoreMenu onOpen={navigate} /></div><div className="member-section member-section-reviews"><button type="button" className="member-back-more" onClick={() => navigate("more")}><span aria-hidden="true">‹</span> Ещё</button>{tab === "reviews" && <ReviewsPanel canWrite={Boolean(user.teamId)} onNotice={setToast} />}</div><div className="member-section member-section-network"><button type="button" className="member-back-more" onClick={() => navigate("more")}><span aria-hidden="true">‹</span> Ещё</button><MemberNetwork users={networkUsers} currentUserId={user.id} canInvite={Boolean(user.teamId)} inviteUrl={inviteUrl} inviteBusy={inviteBusy} onCreateInvite={() => void createInviteLink()} onCopyInvite={(url) => void copyInviteLink(url)} /></div><div className="member-section member-section-feedback">{tab === "feedback" && <FeedbackPanel viewerId={user.id} refreshKey={feedbackVersion} onOpenTask={openTaskFromFeedback} selectedTaskId={feedbackTaskId} selectedThreadId={feedbackTaskId ? null : typeof window !== "undefined" ? new URLSearchParams(window.location?.search || "").get("feedback") : null} />}</div><div className="member-section member-section-tasks">{memberLevel > 1 && <LevelSwitch level={memberLevel} viewing={viewingArchive ?? memberLevel} onChange={(next) => setArchiveLevel(next < memberLevel ? next : null)} />}{viewingArchive ? <LevelArchive level={viewingArchive} latest={latestByTask} onFeedback={openFeedback} onSubmit={(task) => submitTask(task.id, task)} onProgress={() => void refreshData()} /> : <><div className="section-heading"><div><p className="eyebrow">{onlyPrograms ? `Уровень ${memberLevel}` : "Практика"}</p><h2>{onlyPrograms ? "Программы" : "Актуальные задания"}</h2></div>{!onlyPrograms && <div className="task-switch"><button className={taskView === "regular" ? "active" : ""} onClick={() => setTaskView("regular")}>Задания</button><button className={taskView === "programs" ? "active" : ""} onClick={() => setTaskView("programs")}>Программы</button></div>}<span className="task-count">{shownView === "programs" ? `${programModules.length} ${plural(programModules.length, "программа", "программы", "программ")}` : `${visibleTasks.length} ${plural(visibleTasks.length, "задание", "задания", "заданий")}`}</span></div>
+        <AnnouncementsBlock announcements={store.announcements} userId={user.id} /></div><div className="member-section member-section-more"><MoreMenu onOpen={navigate} /></div><div className="member-section member-section-reviews"><button type="button" className="member-back-more" onClick={() => navigate("more")}><span aria-hidden="true">‹</span> Ещё</button>{tab === "reviews" && <ReviewsPanel canWrite={Boolean(user.teamId)} onNotice={setToast} />}</div><div className="member-section member-section-network"><button type="button" className="member-back-more" onClick={() => navigate("more")}><span aria-hidden="true">‹</span> Ещё</button><MemberNetwork users={networkUsers} currentUserId={user.id} canInvite={Boolean(user.teamId)} inviteUrl={invite.url} inviteBusy={invite.busy} onCreateInvite={() => void invite.create()} onCopyInvite={(url) => void invite.copy(url)} /></div><div className="member-section member-section-feedback">{tab === "feedback" && <FeedbackPanel viewerId={user.id} refreshKey={feedbackVersion} onOpenTask={openTaskFromFeedback} selectedTaskId={feedbackTaskId} selectedThreadId={feedbackTaskId ? null : typeof window !== "undefined" ? new URLSearchParams(window.location?.search || "").get("feedback") : null} />}</div><div className="member-section member-section-tasks">{memberLevel > 1 && <LevelSwitch level={memberLevel} viewing={viewingArchive ?? memberLevel} onChange={(next) => setArchiveLevel(next < memberLevel ? next : null)} />}{viewingArchive ? <LevelArchive level={viewingArchive} latest={latestByTask} onFeedback={openFeedback} onSubmit={(task) => submitTask(task.id, task)} onProgress={() => void refreshData()} /> : <><div className="section-heading"><div><p className="eyebrow">{onlyPrograms ? `Уровень ${memberLevel}` : "Практика"}</p><h2>{onlyPrograms ? "Программы" : "Актуальные задания"}</h2></div>{!onlyPrograms && <div className="task-switch"><button className={taskView === "regular" ? "active" : ""} onClick={() => setTaskView("regular")}>Задания</button><button className={taskView === "programs" ? "active" : ""} onClick={() => setTaskView("programs")}>Программы</button></div>}<span className="task-count">{shownView === "programs" ? `${programModules.length} ${plural(programModules.length, "программа", "программы", "программ")}` : `${visibleTasks.length} ${plural(visibleTasks.length, "задание", "задания", "заданий")}`}</span></div>
         {shownView === "programs" ? <ProgramModules modules={programModules} tasks={visibleTasks} passedTasks={store.passedTasks || []} latest={latestByTask} selectedId={programTab} onSelect={setProgramTab} onFeedback={openFeedback}
           emptyText={onlyPrograms ? `Программы уровня ${memberLevel} скоро появятся.` : undefined}
           renderTask={(task, sheet) => <TaskCard task={task} submission={latestByTask.get(task.id)} onSubmit={submitTask} onFeedback={openFeedback} onInteractiveComplete={completeInteractive} onInteractiveProgress={() => void refreshData()} inModule sheetOnly={Boolean(sheet)} onClose={sheet?.onClose} />} /> : <>
@@ -309,11 +218,10 @@ export function MemberApp() {
       return <TaskCard key={task.id} task={task} submission={latest} onSubmit={submitTask} onFeedback={openFeedback} onInteractiveComplete={completeInteractive} onInteractiveProgress={() => void refreshData()} />;
     })}</div>}</>}</>}<TelegramConnect telegramId={user.telegramId} busy={telegram.busy} onLink={telegram.link} onRefresh={telegram.check} /></div></section><aside className="side-column member-section member-section-ranking"><RankingBoard ranking={ranking} metric={ratingType} onMetric={setRatingType} userId={user.id} /></aside></SectionBoundary></div></div></div>
     <MemberBottomNav tab={tab} onChange={navigate} feedbackUnread={feedbackUnread} />
-    {tab === "profile" && <MemberProfile loading={dataLoading} error={dataError} onRetry={() => void refreshData()} user={user} store={store} rank={currentRank} level={memberLevel} points={currentPoints} stars={store.starAwards.filter((award) => award.userId === user.id).reduce((sum, award) => sum + award.stars, 0)} telegramBusy={telegram.busy} onLinkTelegram={telegram.link} onRefreshTelegram={telegram.check} inviteUrl={inviteUrl} inviteBusy={inviteBusy} onCreateInvite={createInviteLink} onCopyInvite={copyInviteLink} onProfileSaved={(updated) => { setUser(mapAuthUserToUser(updated)); setToast("Профиль обновлён."); void refreshData(); }} onNotice={setToast} onOpenDone={openDoneTasks} onOpenRanking={() => navigate("ranking")} onUnlinkTelegram={telegram.unlink} onClose={closeProfile} onLogout={logout} />}
-    {showLogin && <div className="modal-backdrop" onClick={() => setShowLogin(false)}><div className="simple-modal" onClick={(event) => event.stopPropagation()}><button className="modal-close" onClick={() => setShowLogin(false)}>×</button><p className="eyebrow">Нужна идентификация</p><h2>Сначала представься</h2><p>Войди или создай аккаунт, чтобы отправить работу.</p><button className="primary-button full" onClick={() => { setShowLogin(false); window.scrollTo({ top: 0, behavior: "smooth" }); }}>Перейти ко входу</button></div></div>}
+    {tab === "profile" && <MemberProfile loading={dataLoading} error={dataError} onRetry={() => void refreshData()} user={user} store={store} rank={currentRank} level={memberLevel} points={currentPoints} stars={store.starAwards.filter((award) => award.userId === user.id).reduce((sum, award) => sum + award.stars, 0)} telegramBusy={telegram.busy} onLinkTelegram={telegram.link} onRefreshTelegram={telegram.check} inviteUrl={invite.url} inviteBusy={invite.busy} onCreateInvite={invite.create} onCopyInvite={invite.copy} onProfileSaved={(updated) => { setUser(mapAuthUserToUser(updated)); setToast("Профиль обновлён."); void refreshData(); }} onNotice={setToast} onOpenDone={openDoneTasks} onOpenRanking={() => navigate("ranking")} onUnlinkTelegram={telegram.unlink} onClose={closeProfile} onLogout={logout} />}
+    {loginDialog}
     {toast && <Toast message={toast} onClose={() => setToast("")} />}<PullToRefresh onRefresh={refreshAll} /><CelebrationWatcher userId={user.id} submissions={store.submissions} rank={currentRank} />
-    {quizResult && <QuizResultPopup result={quizResult.result} onClose={() => { setQuizResult(null); void refreshData(); }}
-      onRetry={() => { quizResult.retry(); setQuizResult(null); void refreshData(); }} />}
+    {quizDialog}
     {showLevelUp && <LevelUpScreen level={showLevelUp} onTeam={() => closeLevelUp(true)} onClose={() => closeLevelUp(false)} />}
   </main><WelcomeVideoGate user={user} /></QuizResultContext.Provider>;
 }
