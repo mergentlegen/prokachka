@@ -6,6 +6,7 @@ import { failure, ok } from "@/backend/http/api-response";
 import { isUuid, parseExternalUrl } from "@/backend/http/security";
 import { createProgram, deleteProgram, findPrograms, saveProgramOrder, updateProgram } from "@/backend/services/programs.service";
 import { findProgramHistory } from "@/backend/services/program-history.service";
+import { packProgramHistory } from "@/shared/domain/history";
 import { auditRecord, recordAudit } from "@/backend/services/audit-log.service";
 
 function validText(value: unknown, max: number) { return typeof value === "string" && value.trim().length >= 2 && value.trim().length <= max; }
@@ -34,8 +35,10 @@ export async function listProgramHistory(request: Request) {
   if (!user || !canMentor(user)) return failure("Insufficient permissions.", user ? 403 : 401);
   if ((user.role === "admin" || user.role === "member") && !user.teamId) return ok({ programs: [] });
   const result = await findProgramHistory(user.teamId || "", user);
-  if ("unavailable" in result) return failure("Database is not configured.", 503);
-  if (result.error) return failure("Could not load program history.");
+  if ("unavailable" in result) return failure("База данных не настроена.", 503);
+  if (result.error) return failure("Не удалось загрузить историю программ.");
+  // Pages from this release ask for the compact form (see packProgramHistory); a page opened before it gets the full one.
+  if (new URL(request.url).searchParams.get("packed") === "1") return ok({ packed: packProgramHistory(result.data || []) });
   return ok({ programs: result.data });
 }
 

@@ -25,7 +25,29 @@ export function supabaseStep(url: string) {
  * The database is far away, and a new connection costs about 0.3 s before the query even starts.
  */
 export const KEEP_ALIVE_MS = 60_000;
-export const supabaseAgent = new Agent({ keepAliveTimeout: KEEP_ALIVE_MS, keepAliveMaxTimeout: 10 * 60_000, connect: { timeout: 10_000 } });
+/**
+ * A new connection normally takes 0.1–0.2 s (TCP and TLS). Some attempts hang: 312 times in two weeks of December
+ * a request waited the whole 10 s and failed. After 3 s the attempt is given up and tried again (see `retryable`).
+ */
+export const CONNECT_TIMEOUT_MS = 3_000;
+export const supabaseAgent = new Agent({ keepAliveTimeout: KEEP_ALIVE_MS, keepAliveMaxTimeout: 10 * 60_000, connect: { timeout: CONNECT_TIMEOUT_MS } });
+
+function causeCode(error: unknown) {
+  return error instanceof Error && error.cause && typeof error.cause === "object" && "code" in error.cause ? String(error.cause.code) : undefined;
+}
+
+/**
+ * Whether a failed request may simply be sent again. A connection that never opened carried nothing, so any request
+ * may be repeated. A connection that broke during the request may have delivered it, so only reads are repeated.
+ * A body that is a stream has been used up and cannot be sent twice.
+ */
+export function retryable(error: unknown, requestMethod: string, body: unknown) {
+  const method = requestMethod.toUpperCase();
+  if (typeof ReadableStream !== "undefined" && body instanceof ReadableStream) return false;
+  const code = causeCode(error);
+  if (code === "UND_ERR_CONNECT_TIMEOUT" || code === "ECONNREFUSED") return true;
+  return (method === "GET" || method === "HEAD") && (code === "ECONNRESET" || code === "UND_ERR_SOCKET");
+}
 
 /**
  * The database's reason without the visitor's value: `invalid input syntax for type uuid: "abc"`
@@ -67,14 +89,22 @@ export function timedFetch(timeoutMs?: number, storageTimeoutMs?: number): typeo
     const method = init?.method || "GET";
     const started = performance.now();
     let status = 0;
+    // `dispatcher` is Node's (undici) extension of fetch: it picks the connection pool.
+    const send = () => fetch(input, { ...init, signal, dispatcher: supabaseAgent } as RequestInit);
     try {
-      // `dispatcher` is Node's (undici) extension of fetch: it picks the connection pool.
-      const response = await fetch(input, { ...init, signal, dispatcher: supabaseAgent } as RequestInit);
+      let response: Response;
+      try {
+        response = await send();
+      } catch (error) {
+        if (signal?.aborted || !retryable(error, method, init?.body)) throw error;
+        console.warn("Supabase request retried", { step: supabaseStep(url), method, cause: causeCode(error) });
+        response = await send();
+      }
       status = response.status;
       logFailedResponse(response, supabaseStep(url), method);
       return response;
     } catch (error) {
-      const cause = error instanceof Error && error.cause && typeof error.cause === "object" && "code" in error.cause ? String(error.cause.code) : undefined;
+      const cause = causeCode(error);
       console.warn("Supabase request failed", { step: supabaseStep(url), method, error: error instanceof Error ? error.name : "Error", ...(cause ? { cause } : {}) });
       throw error;
     } finally {

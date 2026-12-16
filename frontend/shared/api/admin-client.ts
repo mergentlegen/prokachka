@@ -7,7 +7,7 @@ import { announceMutation } from "@/frontend/shared/api/data-cache";
 import { mutationTopics } from "@/shared/domain/live-updates";
 type ApiRow = Record<string, unknown>;
 type ApiResponse<T> = { ok: boolean; message?: string } & T;
-import type { ProgramHistory, PublicationHistoryItem } from "@/shared/domain/history";
+import { unpackProgramHistory, type PackedProgramHistory, type ProgramHistory, type PublicationHistoryItem } from "@/shared/domain/history";
 export type { ProgramHistory, PublicationHistoryItem } from "@/shared/domain/history";
 
 export type AdminDataset = Exclude<keyof Store, "programProgress" | "programModules" | "passedTasks" | "nextLevel">;
@@ -28,8 +28,8 @@ export async function loadMentorCounts(): Promise<MentorCounts> {
   return (await request<ApiResponse<{ counts: MentorCounts }>>("/api/submissions?summary=1")).counts;
 }
 export async function loadAdminProgramHistory(): Promise<ProgramHistory[]> {
-  const response = await request<ApiResponse<{ programs: ProgramHistory[] }>>("/api/programs/history");
-  return response.programs || [];
+  const response = await request<ApiResponse<{ programs?: ProgramHistory[]; packed?: PackedProgramHistory }>>("/api/programs/history?packed=1");
+  return response.packed ? unpackProgramHistory(response.packed) : response.programs || [];
 }
 export async function loadAdminPublicationHistory(): Promise<PublicationHistoryItem[]> {
   const response = await request<ApiResponse<{ history: PublicationHistoryItem[] }>>("/api/publication-history");

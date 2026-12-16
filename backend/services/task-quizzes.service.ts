@@ -32,9 +32,15 @@ async function loadQuiz(taskId: string): Promise<LoadedQuiz> {
 export async function taskQuizSummaries(taskIds: string[]): Promise<Map<string, { questions: number }> | null> {
   const supabase = getSupabaseAdmin();
   if (!supabase || !taskIds.length) return new Map<string, { questions: number }>();
-  const result = await supabase.from("task_quizzes").select("task_id,questions").in("task_id", taskIds);
+  // Only the count travels (20261143 keeps it next to the questions). A database without that column yet
+  // (42703: no such column) gets the old read of the whole questions.
+  let result: { data: Array<{ task_id: unknown; question_count?: unknown; questions?: unknown }> | null; error: { code?: string } | null } =
+    await supabase.from("task_quizzes").select("task_id,question_count").in("task_id", taskIds);
+  if (result.error?.code === "42703") result = await supabase.from("task_quizzes").select("task_id,questions").in("task_id", taskIds);
   if (result.error) return null;
-  return new Map((result.data || []).map((row) => [String(row.task_id), { questions: Array.isArray(row.questions) ? row.questions.length : 0 }]));
+  return new Map((result.data || []).map((row) => [String(row.task_id), {
+    questions: typeof row.question_count === "number" ? row.question_count : Array.isArray(row.questions) ? row.questions.length : 0,
+  }]));
 }
 
 /** The editor's copy, with the correct choices and the mentor's texts: only for those who may change the task. */

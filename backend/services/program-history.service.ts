@@ -28,29 +28,28 @@ export async function findProgramHistory(teamId: string, viewer?: { id: string; 
   const supabase = getSupabaseAdmin();
   if (!supabase) return { unavailable: true as const };
 
-  const [programsResult, tasksResult, usersResult] = await Promise.all([
+  // Nothing below depends on another query's answer, so all of them go at once: the database is far away and
+  // three waves one after another cost about a second before any work starts.
+  const [programsResult, tasksResult, usersResult, progressResult, submissionsResult, levelsResult, network] = await Promise.all([
     readPages(supabase.from("task_programs").select("*").eq("team_id", teamId).is("template_key", null).order("created_at", { ascending: false }).order("id")),
     readPages(supabase.from("tasks").select("id,title,max_points,program_id,position,deadline_hours,interactive_kind").eq("team_id", teamId).eq("publication_type", "sequential").order("position", { ascending: true }).order("id")),
     readPages(supabase.from("users").select("id,name,avatar_path,role,team_id,team_joined_at").eq("team_id", teamId).eq("role", "member").order("created_at", { ascending: true }).order("id")),
-  ]);
-  if (programsResult.error || tasksResult.error || usersResult.error) return { error: programsResult.error || tasksResult.error || usersResult.error };
-
-  const programs = programsResult.data || [];
-  const tasks = tasksResult.data || [];
-  const [progressResult, submissionsResult, levelsResult] = await Promise.all([
     readPages(supabase.from("member_program_progress").select("*,task_programs!inner(team_id)").eq("task_programs.team_id", teamId).order("id")),
     readPages(supabase.from("submissions").select("id,user_id,task_id,status,points,submitted_at,reviewed_at,tasks!inner(team_id,publication_type)").eq("tasks.team_id", teamId).eq("tasks.publication_type", "sequential").order("id")),
     readPages(supabase.from("member_levels").select("user_id,level,reached_at,users!member_levels_user_id_fkey!inner(team_id)").eq("users.team_id", teamId).is("revoked_at", null).order("user_id").order("level")),
+    findTeamNetwork(teamId),
   ]);
+  if (programsResult.error || tasksResult.error || usersResult.error) return { error: programsResult.error || tasksResult.error || usersResult.error };
+  const programs = programsResult.data || [];
+  const tasks = tasksResult.data || [];
   if (progressResult.error || submissionsResult.error || levelsResult.error) return { error: progressResult.error || submissionsResult.error || levelsResult.error };
   // When each participant reached each level (level 1: joining the team).
   const reached = new Map<string, string>();
   for (const row of levelsResult.data || []) reached.set(String(row.user_id) + ":" + String(row.level), String(row.reached_at));
   const levelStart = (user: Record<string, unknown>, level: number) => level <= 1 ? String(user.team_joined_at || "") : reached.get(String(user.id) + ":" + level);
 
-  const network = await findTeamNetwork(teamId);
-  if (network && "unavailable" in network) return network;
-  if (network && "error" in network) return network;
+  if ("unavailable" in network) return { unavailable: true as const };
+  if ("error" in network) return { error: network.error };
   const visibleAuthors = viewer?.role === "member" && "data" in network ? descendants(network.data, viewer?.id || "", true) : null;
   const visibleUsers = visibleAuthors && "data" in network
     ? new Set(network.data.filter((row) => String(row.role) === "member" && visibleAuthors!.has(String(row.id))).map((row) => String(row.id)))
