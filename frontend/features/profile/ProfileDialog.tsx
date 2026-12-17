@@ -55,8 +55,8 @@ export function ProfileDialog({ user, onSaved, onClose, onNotice, mentor }: { us
         <button type="button" onClick={mentor.onOpenReview}><strong>{mentor.pending}</strong><span>{plural(mentor.pending, "работа ждёт", "работы ждут", "работ ждут")} проверки →</span></button>
       </section>}
       {mentor && <>
-        {!user.telegramId && <p className={styles.telegramWarning}>⚠️ Telegram не привязан — уведомления о новых работах и сообщениях не приходят.</p>}
-        <TelegramConnect telegramId={user.telegramId} busy={mentor.telegramBusy} onLink={mentor.onLinkTelegram} onRefresh={mentor.onRefreshTelegram} onUnlink={mentor.onUnlinkTelegram} />
+        {!user.telegramLinked && <p className={styles.telegramWarning}>⚠️ Telegram не привязан — уведомления о новых работах и сообщениях не приходят.</p>}
+        <TelegramConnect linked={user.telegramLinked} busy={mentor.telegramBusy} onLink={mentor.onLinkTelegram} onRefresh={mentor.onRefreshTelegram} onUnlink={mentor.onUnlinkTelegram} />
       </>}
       {user.login && <div className={styles.accountInfo}><span>{user.login.includes("@") ? "Почта аккаунта" : "Логин аккаунта"}</span><strong>{user.login}</strong></div>}
       <button type="button" className={`button button-edit ${styles.editButton}`} onClick={() => setMode("edit")}>Редактировать профиль</button>

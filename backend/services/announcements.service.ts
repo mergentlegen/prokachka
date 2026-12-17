@@ -2,7 +2,7 @@ import { readPages } from "@/backend/infrastructure/supabase/read-pages";
 import { getSupabaseAdmin } from "@/backend/infrastructure/supabase/admin-client";
 import { descendants, findTeamNetwork, isAudienceVisible } from "@/backend/services/network.service";
 import { withAvatarUrls } from "@/backend/services/avatar-urls.service";
-import { auditActor } from "@/backend/services/audit-log.service";
+import { auditActor, deletedByDatabase } from "@/backend/services/audit-log.service";
 import { releaseAnnouncementPhotoIntent, uploadAnnouncementPhotos, validatePhotoFiles, withAnnouncementPhotoUrls, type StoredAnnouncementPhoto } from "@/backend/services/announcement-photos.service";
 
 type AnnouncementViewer = { id: string; name: string; role: string; teamId?: string; canPublishTasks?: boolean };
@@ -137,5 +137,7 @@ export async function removeAnnouncement(id: string, actor?: AnnouncementViewer)
   if (!canDelete || !actor) return { forbidden: true as const };
   // The deletion and its «announcement.delete» journal line are saved in one transaction.
   const result = await supabase.rpc("app_announcement_delete_audited", { p_actor: auditActor(actor), p_announcement: id, p_team: actor.role !== "ceo" && actor.teamId ? actor.teamId : null });
-  return result.error ? { error: result.error } : { data: true };
+  if (result.error) return { error: result.error };
+  // Nothing was deleted (someone else did it a moment earlier): the person is told so instead of «deleted».
+  return deletedByDatabase(result.data) ? { data: true } : { notFound: true as const };
 }

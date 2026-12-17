@@ -14,11 +14,20 @@ function scrub(text: string) {
     .slice(0, 500);
 }
 
+/**
+ * The address without what a visitor put in it: invitation links, ids and file names become «…», the route's own words
+ * stay. "/api/invitations/Ab3…" → "/api/invitations/…". Every folder name under app/api is lowercase words and dashes.
+ */
+export function routeShape(pathname: string) {
+  return pathname.split("/").map((part) => (part === "" || (/^[a-z]+(-[a-z]+)*$/.test(part) && part.length <= 30) ? part : "…")).join("/");
+}
+
 function describe(error: unknown) {
   if (!(error instanceof Error)) return { name: typeof error, message: scrub(String(error)) };
   const code = "code" in error && (typeof error.code === "string" || typeof error.code === "number") ? String(error.code) : undefined;
-  // Only the lines of our own code: where it happened, without the framework's dozens of frames.
-  const where = (error.stack || "").split("\n").slice(1).map((line) => line.trim()).filter((line) => !line.includes("node_modules") && !line.includes("node:")).slice(0, 4);
+  // Only the lines of our own code: where it happened, without the framework's dozens of frames. A message of several
+  // lines repeats in the stack before the first «at …» line, so only «at» lines are taken, and they are scrubbed too.
+  const where = (error.stack || "").split("\n").map((line) => line.trim()).filter((line) => line.startsWith("at ") && !line.includes("node_modules") && !line.includes("node:")).slice(0, 4).map(scrub);
   return { name: error.name, code, message: scrub(error.message), where };
 }
 
@@ -27,7 +36,7 @@ export function unexpectedFailure(request: Request, error: unknown) {
   if (error instanceof ServiceUnavailableError) return failure(error.message, 503);
   if (error instanceof RequestBodyError) return failure(error.message, error.status);
   let path = "";
-  try { path = new URL(request.url).pathname; } catch { /* A request without a readable address: the method is still logged. */ }
+  try { path = routeShape(new URL(request.url).pathname); } catch { /* A request without a readable address: the method is still logged. */ }
   console.error("API unexpected error", { method: request.method, path, ...describe(error) });
   return Response.json({ ok: false, message: UNEXPECTED_ERROR_MESSAGE }, { status: 500 });
 }

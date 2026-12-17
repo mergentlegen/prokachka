@@ -162,6 +162,7 @@ export async function deleteAnnouncement(request: Request, id: string) {
   const result = await removeAnnouncement(id, user);
   if ("unavailable" in result) return failure("База данных не настроена.", 503);
   if ("forbidden" in result) return failure("У вас нет доступа к этому объявлению.", 403);
+  if ("notFound" in result) return failure("Объявление уже удалено. Обновите страницу.", 404);
   if (result.error) return failure("Не удалось удалить объявление.");
   return ok({});
 }

@@ -3,7 +3,7 @@
 import { useState } from "react";
 
 type TelegramConnectProps = {
-  telegramId?: string;
+  linked?: boolean;
   busy?: boolean;
   onLink: () => void;
   onRefresh: (silent?: boolean) => void | Promise<void>;
@@ -11,8 +11,7 @@ type TelegramConnectProps = {
   onUnlink?: () => void | Promise<void>;
 };
 
-export function TelegramConnect({ telegramId, busy = false, onLink, onRefresh, onUnlink }: TelegramConnectProps) {
-  const linked = Boolean(telegramId);
+export function TelegramConnect({ linked = false, busy = false, onLink, onRefresh, onUnlink }: TelegramConnectProps) {
   const [asking, setAsking] = useState(false);
 
   if (linked && asking && onUnlink) return <section className="telegram-connect is-linked telegram-connect-confirm" role="group" aria-label="Отвязать Telegram">

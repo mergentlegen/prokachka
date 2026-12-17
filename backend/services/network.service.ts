@@ -58,7 +58,11 @@ export async function findInvitationByToken(token: string) {
     supabase.from("users").select("id,team_id,role,name").eq("id", result.data.inviter_user_id).maybeSingle(),
     supabase.from("teams").select("id,is_active,name").eq("id", result.data.team_id).maybeSingle(),
   ]);
-  if (inviter.error || !inviter.data || inviter.data.team_id !== result.data.team_id || !["admin", "member"].includes(String(inviter.data.role)) || team.error || !team.data?.is_active) return { validationError: "Автор приглашения или команда больше недоступны." };
+  // A failed read says nothing about the link: it is reported as an error, so the person tries again and the inviter
+  // is kept. Only a missing or changed inviter or team makes the link dead.
+  if (inviter.error) return { error: inviter.error };
+  if (team.error) return { error: team.error };
+  if (!inviter.data || inviter.data.team_id !== result.data.team_id || !["admin", "member"].includes(String(inviter.data.role)) || !team.data?.is_active) return { validationError: "Автор приглашения или команда больше недоступны." };
   // Only names leave this function for a visitor: no ids, limits or dates.
   return { data: result.data, preview: { inviterName: String(inviter.data.name || ""), teamName: String(team.data.name || "") } };
 }

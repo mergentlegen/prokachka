@@ -27,7 +27,7 @@ export function useMemberAnswers({ user, tasks, refreshData, onNotice, onNeedTel
   /** `archived`: a task of an earlier level (not in the current list) whose work was returned for changes. */
   async function submitTask(taskId: string, archived?: Task) {
     if (!user) { setShowLogin(true); return; }
-    if (!user.telegramId) { onNeedTelegram(); onNotice("Сначала привяжите Telegram в профиле."); return; }
+    if (!user.telegramLinked) { onNeedTelegram(); onNotice("Сначала привяжите Telegram в профиле."); return; }
     const task = archived || tasks.find((item) => item.id === taskId);
     if (!task || (isExpired(task) && task.publicationType !== "sequential")) {
       onNotice("Срок отправки этого задания уже истёк.");

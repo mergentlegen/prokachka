@@ -65,7 +65,7 @@ export function MemberProfile({ loading, error, onRetry, user, store, rank, poin
   const [unlinking, setUnlinking] = useState(false);
   const starsRef = useRef<HTMLElement>(null);
   const badges = levelBadges(level);
-  const telegramLinked = Boolean(user.telegramId);
+  const telegramLinked = Boolean(user.telegramLinked);
   const reveal = (section: { current: HTMLElement | null }) => section.current?.scrollIntoView({ behavior: "smooth", block: "start" });
 
   async function share() {

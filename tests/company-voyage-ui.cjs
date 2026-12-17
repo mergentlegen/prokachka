@@ -27,7 +27,7 @@ const labels = ['Правда','Миф','Не совсем так'];
       if (url.origin !== base) return route.abort();
       if (!url.pathname.startsWith('/api/')) return route.continue();
       const json = (status, body) => route.fulfill({ status, contentType: 'application/json', body: JSON.stringify(body) });
-      if (url.pathname === '/api/auth/session') return json(200, { user: { id: id(100), name: 'Участник Тест', role: 'member', teamId: id(200), parentUserId: id(300), telegramId: '123' } });
+      if (url.pathname === '/api/auth/session') return json(200, { user: { id: id(100), name: 'Участник Тест', role: 'member', teamId: id(200), parentUserId: id(300), telegramLinked: true } });
       if (url.pathname === '/api/tasks') return json(200, { tasks: [{ id: id(1), title, description: 'Восемь карточек, 17 вопросов и свой рассказ.', team_id: id(200), is_active: true, publication_type: 'evergreen', interactive_kind: 'company-voyage', max_points: 10, created_at: '2026-09-27T10:00:00Z' }] });
       if (url.pathname === '/api/submissions') return json(200, { submissions });
       if (url.pathname === '/api/telegram/link') { voiceLinked = true; return json(200, { linked: false, url: 'https://t.me/fixture_bot?start=link_fixture' }); }

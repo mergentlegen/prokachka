@@ -92,7 +92,7 @@ test('the profile below the stats: three newest stars, an invite card, settings 
   const store = { tasks: [], programs: [], programProgress: [], users: [], announcements: [], submissions: [],
     starAwards: [award('a', 1, '01'), award('b', 2, '05'), award('c', 2, '09'), award('d', 5, '12')] };
   const render = (props) => renderToStaticMarkup(React.createElement(MemberProfile, {
-    user: { id: 'me', name: 'Алия Бекова', role: 'member', teamId: 'team', telegramId: '42', createdAt: '2026-01-01' }, store, rank: 3, points: 90, stars: 10,
+    user: { id: 'me', name: 'Алия Бекова', role: 'member', teamId: 'team', telegramLinked: true, createdAt: '2026-01-01' }, store, rank: 3, points: 90, stars: 10,
     telegramBusy: false, onLinkTelegram() {}, onRefreshTelegram() {}, inviteUrl: 'https://prokachka.kz/?invite=abc', inviteBusy: false, onCreateInvite() {}, onCopyInvite() {},
     onProfileSaved() {}, onNotice() {}, onOpenDone() {}, onOpenRanking() {}, onUnlinkTelegram() {}, onClose() {}, onLogout() {}, ...props,
   }));

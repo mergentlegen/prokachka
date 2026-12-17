@@ -9,7 +9,7 @@ export async function createTelegramLinkToken(userId: string) {
 
   const user = await supabase.from("users").select("id,telegram_id").eq("id", userId).maybeSingle();
   if (user.error || !user.data) return { error: "Пользователь не найден." };
-  if (user.data.telegram_id) return { alreadyLinked: true as const, telegramId: String(user.data.telegram_id) };
+  if (user.data.telegram_id) return { alreadyLinked: true as const };
 
   await supabase.from("telegram_link_tokens").delete().eq("user_id", userId).is("used_at", null);
 

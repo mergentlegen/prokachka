@@ -25,6 +25,11 @@ export function auditActor(actor: { id: string; name: string; role: string }) {
   return { id: isUuid(actor.id) ? actor.id : null, name: actor.role === "ceo" && !isUuid(actor.id) ? "CEO" : actor.name, role: actor.role };
 }
 
+/** The «…_delete_audited» functions answer { deleted: true | false }: only an explicit true means the row is gone. */
+export function deletedByDatabase(answer: unknown) {
+  return Boolean(answer && typeof answer === "object" && (answer as { deleted?: unknown }).deleted === true);
+}
+
 /** Writes one journal line. The journal records actions, it never blocks them: a failure is only logged. */
 export async function recordAudit(actor: Actor, entry: AuditEntry) {
   try {

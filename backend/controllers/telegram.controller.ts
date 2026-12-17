@@ -68,7 +68,7 @@ export async function createTelegramLink(request: Request) {
 
   const result = await createTelegramLinkToken(user.id);
   if ("unavailable" in result) return failure("База данных пока не настроена.", 503);
-  if ("alreadyLinked" in result) return ok({ linked: true, telegramId: result.telegramId });
+  if ("alreadyLinked" in result) return ok({ linked: true });
   if (result.error) return failure("Не удалось создать ссылку привязки.");
   return ok({ linked: false, url: "https://t.me/" + botUsername() + "?start=link_" + result.token, expiresAt: result.expiresAt });
 }
@@ -81,7 +81,7 @@ export async function telegramLinkStatus(request: Request) {
   if (!supabase) return failure("База данных пока не настроена.", 503);
   const result = await supabase.from("users").select("telegram_id").eq("id", user.id).maybeSingle();
   if (result.error || !result.data) return failure("Не удалось проверить привязку Telegram.");
-  return ok({ linked: Boolean(result.data.telegram_id), telegramId: result.data.telegram_id ? String(result.data.telegram_id) : undefined });
+  return ok({ linked: Boolean(result.data.telegram_id) });
 }
 
 /** Old task-only deep links cannot prove which website account selected the task. */

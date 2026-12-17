@@ -182,7 +182,7 @@ export function AdminApp() {
   const canReview = authUser.role === "admin" || Boolean(authUser.canReview);
   const queue = review.queue;
   const menu = adminMenu(authUser, { pending: counts.pending, feedbackNeedsReply, requests: counts.requests });
-  const telegramConnect = <TelegramConnect telegramId={authUser.telegramId} busy={telegram.busy} onLink={telegram.link} onRefresh={telegram.check} />;
+  const telegramConnect = <TelegramConnect linked={authUser.telegramLinked} busy={telegram.busy} onLink={telegram.link} onRefresh={telegram.check} />;
 
   return <PhoneBookProvider phones={phones}><main className="admin-shell" ref={shellRef}>
     <header className="admin-topbar"><AdminMenuButton menu={menu} open={mobileMenuOpen} onOpen={() => setMobileMenuOpen(true)} /><a className="brand" href="/"><img className="brand-logo" src="/brand/logo.svg" alt="Прокачка" /></a><div className="admin-top-actions"><a className="admin-back-link" href="/">← Обычный интерфейс</a><button type="button" className="avatar-button" aria-label="Открыть профиль" onClick={() => setProfileOpen(true)}><Avatar name={authUser.name} src={authUser.avatarUrl} className="header-avatar" eager /></button></div></header>

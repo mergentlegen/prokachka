@@ -24,13 +24,15 @@ export type TeamJoinRequest = {
 };
 export type User = {
   /** Present from level 2 on. */ level?: number;
-  id: string; name: string; firstName?: string; lastName?: string; avatarUrl?: string; profileVersion?: string; login?: string; telegramId?: string; role: UserRole; teamId?: string; teamJoinedAt?: string;
+  id: string; name: string; firstName?: string; lastName?: string; avatarUrl?: string; profileVersion?: string; login?: string;
+  /** Whether the bot can reach this person. The Telegram number itself never leaves the server, not even to its owner. */
+  telegramLinked?: boolean; role: UserRole; teamId?: string; teamJoinedAt?: string;
   parentUserId?: string; canReview?: boolean; canPublishTasks?: boolean; canInviteMembers?: boolean; createdAt: string;
 };
 // Stats are omitted when they could not be loaded or the viewer may not see them.
 export type NetworkStats = { points?: number; stars?: number; lastSubmittedAt?: string; recentSubmissions?: number; hasTelegram?: boolean; /** Present from level 2 on. */ level?: number };
 export type NetworkMember = User & NetworkStats;
-export type AuthUser = Pick<User, "id" | "name" | "firstName" | "lastName" | "avatarUrl" | "profileVersion" | "login" | "telegramId" | "role" | "teamId" | "teamJoinedAt" | "parentUserId" | "canReview" | "canPublishTasks" | "canInviteMembers"> & { sessionVersion?: number };
+export type AuthUser = Pick<User, "id" | "name" | "firstName" | "lastName" | "avatarUrl" | "profileVersion" | "login" | "telegramLinked" | "role" | "teamId" | "teamJoinedAt" | "parentUserId" | "canReview" | "canPublishTasks" | "canInviteMembers"> & { sessionVersion?: number };
 
 export type TaskProgram = {
   id: string; teamId: string; title: string; deadlineHours: number; isActive: boolean; isPinned?: boolean; pinnedAt?: string; publisherId?: string; audienceRootId?: string; templateKey?: ReadyProgramKey; createdAt: string; updatedAt: string; /** Present from level 2 on. */ level?: number;

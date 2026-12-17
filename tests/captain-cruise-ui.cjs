@@ -35,7 +35,7 @@ const keys = [0,2,1,1,1,2,-1,-1,1,1,1,2,1,1,1,0], weights = [1,0,0,0,0,2,1,0,0,1
       if (url.origin !== base) return route.abort();
       if (!url.pathname.startsWith('/api/')) return route.continue();
       const json = (status, body) => route.fulfill({ status, contentType: 'application/json', body: JSON.stringify(body) });
-      if (url.pathname === '/api/auth/session') return json(200, { user: { id: id(100), name: 'Участник Тест', role: 'member', teamId: id(200), parentUserId: id(300), telegramId: linked ? '111' : undefined } });
+      if (url.pathname === '/api/auth/session') return json(200, { user: { id: id(100), name: 'Участник Тест', role: 'member', teamId: id(200), parentUserId: id(300), telegramLinked: linked } });
       if (url.pathname === '/api/tasks') return json(200, { tasks: [{ id: id(1), title, description: 'Поиск круиза, 9 + 1 миля.', team_id: id(200), is_active: true, publication_type: 'evergreen', interactive_kind: 'captain-cruise', max_points: 10, created_at: '2026-09-27T10:00:00Z' }] });
       if (url.pathname === '/api/submissions') return json(200, { submissions });
       if (url.pathname === '/api/telegram/link') { linked = true; return json(200, { linked: false, url: 'https://t.me/fixture_bot?start=link_fixture' }); }

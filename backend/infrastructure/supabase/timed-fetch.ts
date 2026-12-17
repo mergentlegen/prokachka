@@ -80,6 +80,18 @@ export function requestTimeout(url: string, timeoutMs: number, storageTimeoutMs 
   return new URL(url).pathname.startsWith("/storage/") ? storageTimeoutMs : timeoutMs;
 }
 
+/**
+ * supabase-js repeats a failed table read up to three more times (after 1, 2 and 4 s), even after our 20 s limit ran
+ * out. On top of the one retry in `timedFetch` that made up to 8 calls and over a minute of waiting for one read, the
+ * extra load landing exactly when the database is in trouble. Only our retry stays. supabase-js 2.109 has no option for
+ * this, so the setting is put on its table client directly; tests/timed-fetch.test.cjs checks it on the real library.
+ */
+export function withOneRetryLayer<Client extends object>(client: Client): Client {
+  const rest = (client as { rest?: { retry?: boolean } }).rest;
+  if (rest) rest.retry = false;
+  return client;
+}
+
 /** fetch for the Supabase clients: kept-alive connections, optional timeout, log lines for slow and failed requests. */
 export function timedFetch(timeoutMs?: number, storageTimeoutMs?: number): typeof fetch {
   return async (input, init) => {

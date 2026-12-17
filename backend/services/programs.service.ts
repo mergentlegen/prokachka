@@ -5,7 +5,7 @@ import { readyProgramByKey } from "@/shared/domain/ready-programs";
 import { levelHasOnlyPrograms } from "@/shared/domain/levels";
 import type { ReadyProgramKey, TaskInteractiveKind, TaskPublicationType } from "@/shared/domain/types";
 import { removeAttachmentPaths } from "@/backend/services/task-attachments.service";
-import { auditActor } from "@/backend/services/audit-log.service";
+import { auditActor, deletedByDatabase } from "@/backend/services/audit-log.service";
 
 type ProgramTaskInput = { title: string; description: string; maxPoints: number; resourceUrl?: string | null; publicationType?: TaskPublicationType; interactiveKind?: TaskInteractiveKind };
 type ProgramViewer = { id: string; name: string; role: string; teamId?: string; canPublishTasks?: boolean };
@@ -160,6 +160,8 @@ export async function deleteProgram(id: string, actor?: ProgramViewer) {
   // The program, its steps and the «program.delete» journal line go in one transaction; files are removed after.
   const result = await supabase.rpc("app_program_delete_audited", { p_actor: auditActor(actor), p_program: id, p_team: actor.role !== "ceo" && actor.teamId ? actor.teamId : null });
   if (result.error) return { error: result.error };
+  // Nothing was deleted (someone else did it a moment earlier): no «deleted» answer and no file removal.
+  if (!deletedByDatabase(result.data)) return { notFound: true as const };
   const cleanup = await removeAttachmentPaths((attachments.data || []).map((row) => String(row.storage_path)));
   return { data: true, storageCleanupWarning: cleanup.warning };
 }

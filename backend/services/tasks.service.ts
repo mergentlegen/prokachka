@@ -4,7 +4,7 @@ import { validMiles } from "@/shared/domain/miles";
 import { levelHasOnlyPrograms } from "@/shared/domain/levels";
 import { descendants, findTeamNetwork, isAudienceVisible } from "@/backend/services/network.service";
 import { removeAttachmentPaths } from "@/backend/services/task-attachments.service";
-import { auditActor } from "@/backend/services/audit-log.service";
+import { auditActor, deletedByDatabase } from "@/backend/services/audit-log.service";
 
 type TaskViewer = { id: string; name: string; role: string; teamId?: string; canPublishTasks?: boolean };
 
@@ -109,6 +109,8 @@ export async function deleteTask(id: string, actor?: TaskViewer) {
   if (!actor) return { forbidden: true as const };
   const result = await supabase.rpc("app_task_delete_audited", { p_actor: auditActor(actor), p_task: id, p_team: actor.role !== "ceo" && actor.teamId ? actor.teamId : null });
   if (result.error) return { error: result.error };
+  // Nothing was deleted (someone else did it a moment earlier): no «deleted» answer and no file removal.
+  if (!deletedByDatabase(result.data)) return { notFound: true as const };
   const cleanup = await removeAttachmentPaths((attachments.data || []).map((row) => String(row.storage_path)));
   return { data: true, storageCleanupWarning: cleanup.warning };
 }

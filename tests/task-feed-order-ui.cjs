@@ -25,7 +25,7 @@ const original = ['Добро пожаловать', 'Правила клуба'
       if (url.origin !== base) return route.abort();
       if (!url.pathname.startsWith('/api/')) return route.continue();
       const json = (status, body) => route.fulfill({ status, contentType: 'application/json', body: JSON.stringify(body) });
-      if (url.pathname === '/api/auth/session') return json(200, { user: { id: id(100), name: 'Наставник', role: 'admin', teamId: id(200), telegramId: '123' } });
+      if (url.pathname === '/api/auth/session') return json(200, { user: { id: id(100), name: 'Наставник', role: 'admin', teamId: id(200), telegramLinked: true } });
       if (url.pathname === '/api/tasks/order') {
         if (route.request().method() === 'PUT') {
           const payload = route.request().postDataJSON(); writes.push(payload);

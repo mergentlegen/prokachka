@@ -56,7 +56,7 @@ export function publicUser(row: Record<string, unknown>): AuthUser {
     avatarUrl: valueOrUndefined(row.avatar_url),
     profileVersion: valueOrUndefined(row.profile_updated_at),
     login: email,
-    telegramId: row.telegram_id ? String(row.telegram_id) : undefined,
+    telegramLinked: Boolean(row.telegram_id),
     role: row.role === "ceo" ? "ceo" : row.role === "admin" ? "admin" : "member",
     teamId: row.team_id ? String(row.team_id) : undefined,
     teamJoinedAt: row.team_joined_at ? String(row.team_joined_at) : undefined,
@@ -327,7 +327,8 @@ export function readSession(token: string | undefined): AuthUser | null {
       || !Number.isFinite(user.exp) || user.exp <= Date.now()) return null;
     if (user.id === "ceo" && (user.role !== "ceo" || !serverEnv.ceoLogin || !serverEnv.ceoPassword
       || user.credentialVersion !== systemCredentialVersion(secret))) return null;
-    const { credentialVersion: _version, ...identity } = user;
+    // Sessions signed before 2026-12-17 still carry the Telegram number; it is dropped here and never used.
+    const { credentialVersion: _version, telegramId: _telegramId, ...identity } = user;
     return identity as AuthUser;
   } catch {
     return null;
