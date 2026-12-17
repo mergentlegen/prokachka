@@ -93,3 +93,4 @@
 \ir 20261143-quiz-question-count.sql
 \ir 20261144-audit-with-action.sql
 \ir 20261145-audit-with-action-rest.sql
+\ir 20261146-telegram-stale-jobs.sql

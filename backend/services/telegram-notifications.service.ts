@@ -10,7 +10,25 @@ type TelegramApiResponse = {
   parameters?: { retry_after?: number };
 };
 
-type DeliveryResult = { ok: true } | { ok: false; error: string };
+/** `unreachable`: Telegram will never deliver to this chat again (the person blocked the bot, deleted the account). */
+type DeliveryResult = { ok: true } | { ok: false; error: string; unreachable?: boolean };
+
+/**
+ * Whether Telegram refused the chat itself rather than this one message. 403 means the person blocked or removed
+ * the bot or deleted the account; 400 "chat not found" means the chat no longer exists. Sending again cannot help.
+ * Not used for copyMessage: there a refusal may be about the chat the message is copied from.
+ */
+export function unreachableChat(status: number, description: string) {
+  return status === 403 || (status === 400 && /chat not found/i.test(description));
+}
+
+/** A queued notification that must be cancelled instead of tried again: its recipient cannot be reached. */
+class RecipientUnreachableError extends Error {}
+
+/** Turns a failed delivery into the error the queue understands: retry later, or cancel for good. */
+function deliveryError(result: { error: string; unreachable?: boolean }) {
+  return result.unreachable ? new RecipientUnreachableError(result.error) : new Error(result.error);
+}
 
 function appUrl() {
   return serverEnv.appUrl?.replace(/\/+$/, "");
@@ -50,7 +68,7 @@ export async function sendTelegramMessage(chatId: string, text: string): Promise
       }
 
       console.error("Telegram API sendMessage failed", { chatId, status: response.status, description });
-      return { ok: false, error: description };
+      return { ok: false, error: description, unreachable: unreachableChat(response.status, description) };
     } catch (error) {
       if (attempt === 0) {
         await new Promise((resolve) => setTimeout(resolve, 400));
@@ -95,6 +113,8 @@ type NotificationJob = {
 const JOBS_PER_RUN = 1200;
 const DELIVERY_WORKERS = 5;
 const RUN_BUDGET_MS = 45_000;
+/** A notification not sent within this many days is cancelled (see app_cancel_stale_telegram_jobs). */
+export const STALE_JOB_DAYS = 7;
 type DeliveryOptions = { maxJobs?: number; workers?: number; budgetMs?: number };
 
 const almatyDateTime = new Intl.DateTimeFormat("ru-RU", { timeZone: "Asia/Almaty", day: "numeric", month: "long", hour: "2-digit", minute: "2-digit" });
@@ -341,7 +361,7 @@ export async function deliverTelegramNotifications(options: DeliveryOptions = {}
         const attachment = result.data;
         if (!job.summary_sent) {
           const summary = await sendTelegramMessage(chatId, String(attachment.summary));
-          if (!summary.ok) throw new Error(summary.error);
+          if (!summary.ok) throw deliveryError(summary);
           await save({ summary_sent: true });
         }
         const recheck = await checkAccess();
@@ -371,7 +391,7 @@ export async function deliverTelegramNotifications(options: DeliveryOptions = {}
         const task = Array.isArray(voice.tasks) ? voice.tasks[0] : voice.tasks;
         if (!job.summary_sent) {
           const summary = await sendTelegramMessage(chatId, ["🎙️ Голосовое участника по заданию", "Участник: " + String(participant?.name || "Участник").slice(0, 200), "Задание: " + String(task?.title || "Готовое задание").slice(0, 200), "Мили за прохождение уже начислены. Голосовое — для обратной связи, не для повторной оценки."].join("\n"));
-          if (!summary.ok) throw new Error(summary.error);
+          if (!summary.ok) throw deliveryError(summary);
           await save({ summary_sent: true });
         }
         const recheck = await checkAccess();
@@ -388,7 +408,7 @@ export async function deliverTelegramNotifications(options: DeliveryOptions = {}
             body: JSON.stringify({ chat_id: chatId, voice: voice.company_voice_file_id }), signal: AbortSignal.timeout(8_000),
           });
           const payload = await response.json() as TelegramApiResponse;
-          delivery = response.ok && payload.ok ? { ok: true } : { ok: false, error: payload.description || "Voice delivery failed" };
+          delivery = response.ok && payload.ok ? { ok: true } : { ok: false, error: payload.description || "Voice delivery failed", unreachable: unreachableChat(response.status, payload.description || "") };
         }
       } else {
         const allowed = await supabase.rpc("tg_can_review", { p_reviewer: user.id, p_submission: job.submission_id });
@@ -411,7 +431,7 @@ export async function deliverTelegramNotifications(options: DeliveryOptions = {}
             "Задание: " + String(task?.title || "Задание").slice(0, 200),
             panelUrl ? "Открыть в панели: " + panelUrl : "",
           ].filter(Boolean).join("\n"));
-          if (!summary.ok) throw new Error(summary.error);
+          if (!summary.ok) throw deliveryError(summary);
           await save({ summary_sent: true });
         }
         // Re-check after sending the summary; no answer should follow a revoked permission.
@@ -438,14 +458,20 @@ export async function deliverTelegramNotifications(options: DeliveryOptions = {}
             signal: AbortSignal.timeout(8_000),
           });
           const payload = await response.json() as TelegramApiResponse;
-          delivery = response.ok && payload.ok ? { ok: true } : { ok: false, error: payload.description || "Media delivery failed" };
+          delivery = response.ok && payload.ok ? { ok: true } : { ok: false, error: payload.description || "Media delivery failed", unreachable: unreachableChat(response.status, payload.description || "") };
         }
       }
-      if (!delivery.ok) throw new Error(delivery.error);
+      if (!delivery.ok) throw deliveryError(delivery);
       await save({ delivered_at: new Date().toISOString(), locked_until: null, last_error: null });
       delivered++;
     } catch (error) {
       failed++;
+      if (error instanceof RecipientUnreachableError) {
+        // Trying again every hour would never succeed; a new notification is still sent if the person unblocks the bot.
+        await save({ cancelled_at: new Date().toISOString(), locked_until: null, last_error: errorText(error).slice(0, 300) });
+        console.warn("Telegram notification cancelled: recipient unreachable", { jobId: job.id });
+        return "done";
+      }
       await save({
         locked_until: null,
         available_at: new Date(Date.now() + Math.min(3600, 30 * 2 ** Math.min(job.attempts, 7)) * 1000).toISOString(),
@@ -465,6 +491,12 @@ export async function deliverTelegramNotifications(options: DeliveryOptions = {}
   const outcomes = await Promise.allSettled(Array.from({ length: Math.max(1, workers) }, worker));
   const crashed = outcomes.find((outcome): outcome is PromiseRejectedResult => outcome.status === "rejected");
   if (crashed) throw crashed.reason;
+  // A notification that could not be sent for a week is no longer news: someone who links Telegram later
+  // should not receive a pile of old messages. A problem here must not fail the delivery run either.
+  try {
+    const stale = await supabase.rpc("app_cancel_stale_telegram_jobs", { p_days: STALE_JOB_DAYS });
+    if (stale.error) console.warn("Stale Telegram notifications were not cancelled", { code: stale.error.code });
+  } catch { console.warn("Stale Telegram notifications were not cancelled"); }
   // Existing jobs go first; reminders queued here are sent by the next run, at most a minute later.
   // A reminder problem must never turn a successful delivery run into a failure.
   try {

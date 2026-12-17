@@ -298,3 +298,54 @@ test('captain delivery sends stored text first, then screenshot and rechecks the
     } finally { global.fetch = original; }
   }
 });
+
+test('a person who blocked the bot: the notification is cancelled, not retried every hour', async () => {
+  const cases = [
+    { name: 'blocked', status: 403, description: 'Forbidden: bot was blocked by the user', cancelled: true },
+    { name: 'deleted account', status: 403, description: 'Forbidden: user is deactivated', cancelled: true },
+    { name: 'chat gone', status: 400, description: 'Bad Request: chat not found', cancelled: true },
+    { name: 'Telegram busy', status: 429, description: 'Too Many Requests: retry after 1', cancelled: false },
+    { name: 'other bad request', status: 400, description: 'Bad Request: message is too long', cancelled: false },
+  ];
+  for (const scenario of cases) {
+    const db = database({ users: { data: { id: 'alice', role: 'member', team_id: 'team', telegram_id: '111' } } });
+    let claimed = false; const rpcs = [];
+    db.rpc = async (name, args) => {
+      rpcs.push([name, args]);
+      if (name === 'tg_claim_notification') return { data: claimed ? [] : (claimed = true, [{ id: 'job', kind: 'miles-recount', recipient_id: 'alice', payload: { title: 'Task', from: 5, to: 3 }, attempts: 3, lock_token: 'lock' }]) };
+      return { data: null, error: null };
+    };
+    const original = global.fetch, originalTimeout = global.setTimeout;
+    global.fetch = async () => ({ ok: false, status: scenario.status, json: async () => ({ ok: false, description: scenario.description, parameters: { retry_after: 1 } }) });
+    global.setTimeout = (callback) => originalTimeout(callback, 0);
+    try {
+      const service = load('backend/services/telegram-notifications.service.ts', { ...dbOverrides(db), 'next/server': { after: () => {} }, [envKey]: { serverEnv: { telegramBotToken: 'fixture' } } });
+      const result = await service.deliverTelegramNotifications();
+      assert.equal(result.delivered, 0, scenario.name);
+      const patch = db.calls.filter(({ table }) => table === 'telegram_notification_jobs').map(({ ops }) => ops.find(([op]) => op === 'update')[1]).at(-1);
+      assert.equal(Boolean(patch.cancelled_at), scenario.cancelled, scenario.name + ': cancelled');
+      assert.equal(Boolean(patch.available_at), !scenario.cancelled, scenario.name + ': retried later');
+      assert.equal(patch.last_error, scenario.description, scenario.name + ': the reason is kept');
+      assert.deepEqual(rpcs.find(([name]) => name === 'app_cancel_stale_telegram_jobs'), ['app_cancel_stale_telegram_jobs', { p_days: 7 }], 'every run cancels week-old notifications');
+    } finally { global.fetch = original; global.setTimeout = originalTimeout; }
+  }
+});
+
+test('a failing stale-notification cleanup never turns a delivery run into a failure', async () => {
+  const db = database();
+  db.rpc = async (name) => name === 'tg_claim_notification' ? { data: [] } : name === 'app_cancel_stale_telegram_jobs' ? { error: { code: 'XX000' } } : { data: null, error: null };
+  const service = load('backend/services/telegram-notifications.service.ts', { ...dbOverrides(db), 'next/server': { after: () => {} }, [envKey]: { serverEnv: { telegramBotToken: 'fixture' } } });
+  assert.deepEqual(await service.deliverTelegramNotifications(), { delivered: 0, failed: 0 });
+});
+
+test('Telegram refusals that name the chat itself are final; copying is never judged by them', () => {
+  const service = load('backend/services/telegram-notifications.service.ts', { ...dbOverrides(null), 'next/server': { after: () => {} }, [envKey]: { serverEnv: {} } });
+  assert.equal(service.unreachableChat(403, 'Forbidden: bot was blocked by the user'), true);
+  assert.equal(service.unreachableChat(400, 'Bad Request: chat not found'), true);
+  assert.equal(service.unreachableChat(400, 'Bad Request: message text is empty'), false);
+  assert.equal(service.unreachableChat(429, 'Too Many Requests'), false);
+  assert.equal(service.unreachableChat(502, 'Bad Gateway'), false);
+  const source = fs.readFileSync(path.resolve(__dirname, '..', 'backend/services/telegram-notifications.service.ts'), 'utf8');
+  const copy = source.slice(source.indexOf('export async function copyTelegramMessage'), source.indexOf('type NotificationJob'));
+  assert.doesNotMatch(copy, /unreachable/, 'a copyMessage refusal may be about the source chat, so it is retried');
+});
